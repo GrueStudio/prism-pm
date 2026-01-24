@@ -23,8 +23,8 @@ class Priority(str, Enum):
     URGENT = "urgent"
 
 
-class SubTask(BaseModel):
-    """Smallest unit of work within a Task."""
+class Action(BaseModel):
+    """Smallest unit of work within a Deliverable."""
 
     slug: str
     name: str
@@ -36,31 +36,32 @@ class SubTask(BaseModel):
     blocked_reason: Optional[str] = None
 
 
-class Task(BaseModel):
-    """Actionable work item within a Block."""
+class Deliverable(BaseModel):
+    """Actionable work item within an Objective."""
 
     slug: str
     name: str
     description: Optional[str] = None
     status: ItemStatus = ItemStatus.PENDING
-    subtasks: List[SubTask] = Field(default_factory=list)
+    actions: List[Action] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
     completed_at: Optional[datetime] = None
     blocked_reason: Optional[str] = None
 
 
-class Block(BaseModel):
+class Objective(BaseModel):
     """Collection of related Tasks within a Milestone."""
 
     slug: str
     name: str
     description: Optional[str] = None
     status: ItemStatus = ItemStatus.PENDING
-    tasks: List[Task] = Field(default_factory=list)
+    deliverables: List["Deliverable"] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
     completed_at: Optional[datetime] = None
+    linked_strategic_milestone_slug: Optional[str] = None
 
 
 class Milestone(BaseModel):
@@ -70,10 +71,12 @@ class Milestone(BaseModel):
     name: str
     description: Optional[str] = None
     status: ItemStatus = ItemStatus.PENDING
-    blocks: List[Block] = Field(default_factory=list)
+    # This now refers to strategic milestones, so it doesn't contain execution items.
+    linked_strategic_phase_slug: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
     completed_at: Optional[datetime] = None
+
 
 
 class Phase(BaseModel):
@@ -83,20 +86,19 @@ class Phase(BaseModel):
     name: str
     description: Optional[str] = None
     status: ItemStatus = ItemStatus.PENDING
-    milestones: List[Milestone] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
     completed_at: Optional[datetime] = None
 
 
-class Orphan(BaseModel):
-    """Unparented task idea in the orphanage."""
+# class Orphan(BaseModel):
+#     """Unparented task idea in the orphanage."""
 
-    slug: str
-    name: str
-    description: Optional[str] = None
-    created_at: datetime = Field(default_factory=datetime.now)
-    updated_at: datetime = Field(default_factory=datetime.now)
+#     slug: str
+#     name: str
+#     description: Optional[str] = None
+#     created_at: datetime = Field(default_factory=datetime.now)
+#     updated_at: datetime = Field(default_factory=datetime.now)
 
 
 class NavigationState(BaseModel):
@@ -112,9 +114,17 @@ class PrismProject(BaseModel):
 
     name: str
     description: Optional[str] = None
-    phases: List[Phase] = Field(default_factory=list)
-    orphans: List[Orphan] = Field(default_factory=list)
+    strategic_phases: List[Phase] = Field(default_factory=list)
+    strategic_milestones: List[Milestone] = Field(default_factory=list)
+    objectives: List[Objective] = Field(default_factory=list)
+    project_status: ItemStatus = ItemStatus.PENDING
+    current_strategic_phase_slug: Optional[str] = None
+    current_strategic_milestone_slug: Optional[str] = None
+    # orphans: List[Orphan] = Field(default_factory=list) # Temporarily commented out
     navigation: NavigationState = Field(default_factory=NavigationState)
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
     metadata: Dict[str, Any] = Field(default_factory=dict)
+
+Deliverable.model_rebuild() # Rebuild needed for forward reference 'Action'
+Objective.model_rebuild() # Rebuild needed for forward reference 'Deliverable'

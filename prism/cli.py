@@ -700,14 +700,7 @@ def orphan_list(ctx: click.Context) -> None:
 
     click.echo(f"\nOrphans ({len(orphans)}):")
     for orphan in orphans:
-        status_symbol = {
-            ItemStatus.PENDING: "○",
-            ItemStatus.IN_PROGRESS: "◐",
-            ItemStatus.COMPLETED: "●",
-            ItemStatus.BLOCKED: "✕",
-        }[orphan.status]
-
-        click.echo(f"{status_symbol} {orphan.slug} - {orphan.name}")
+        click.echo(f"{orphan.slug} - {orphan.name}")
 
 
 @orphan.command("show")

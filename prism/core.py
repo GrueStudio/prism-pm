@@ -5,14 +5,13 @@ from datetime import datetime
 from typing import List, Optional, Union
 
 from prism.models import (
-    Block,
     ItemStatus,
-    Milestone,
-    Orphan,
-    Phase,
+    Action,
+    Deliverable,
+    Objective,
     PrismProject,
-    SubTask,
-    Task,
+    Phase, # Now a strategic object
+    Milestone, # Now a strategic object
 )
 from prism.navigation import Navigator, ResolvedPath
 from prism.utils import slugify
@@ -23,171 +22,228 @@ class PrismCore:
 
     def __init__(self, project: PrismProject):
         self.project = project
-        self.navigator = Navigator(project)
+        self.navigator = Navigator(project) # Navigator will need to be updated later
 
     # ============================================================================
-    # CREATE OPERATIONS
+    # STRATEGIC ITEM MANAGEMENT (Phase & Milestone)
     # ============================================================================
 
-    def add_phase(
+    def add_strategic_phase(
         self,
         name: str,
         description: Optional[str] = None,
     ) -> Phase:
-        """Add a new phase to the project."""
+        """Add a new strategic phase to the project."""
         slug = slugify(name)
 
-        # Check for duplicate slug
-        if any(p.slug == slug for p in self.project.phases):
-            raise ValueError(f"Phase with slug '{slug}' already exists")
+        if any(p.slug == slug for p in self.project.strategic_phases):
+            raise ValueError(f"Strategic Phase with slug '{slug}' already exists")
 
         phase = Phase(
             slug=slug,
             name=name,
             description=description,
             status=ItemStatus.PENDING,
-            milestones=[],
         )
-
-        self.project.phases.append(phase)
+        self.project.strategic_phases.append(phase)
         self.project.updated_at = datetime.now()
         return phase
 
-    def add_milestone(
+    def get_strategic_phase(self, slug: str) -> Phase:
+        """Get a strategic phase by its slug."""
+        for phase in self.project.strategic_phases:
+            if phase.slug == slug:
+                return phase
+        raise ValueError(f"Strategic Phase with slug '{slug}' not found.")
+
+    def update_strategic_phase(
+        self, slug: str, name: Optional[str] = None, description: Optional[str] = None
+    ) -> Phase:
+        """Update a strategic phase's properties."""
+        phase = self.get_strategic_phase(slug)
+        if name:
+            new_slug = slugify(name)
+            if new_slug != slug and any(
+                p.slug == new_slug for p in self.project.strategic_phases
+            ):
+                raise ValueError(f"Strategic Phase with slug '{new_slug}' already exists.")
+            phase.name = name
+            phase.slug = new_slug
+        if description is not None:
+            phase.description = description
+        phase.updated_at = datetime.now()
+        self.project.updated_at = datetime.now()
+        return phase
+
+    def delete_strategic_phase(self, slug: str) -> None:
+        """Delete a strategic phase."""
+        phase = self.get_strategic_phase(slug)
+        # TODO: Add logic to check if any milestones are linked to this phase before deleting
+        self.project.strategic_phases.remove(phase)
+        self.project.updated_at = datetime.now()
+
+    def add_strategic_milestone(
         self,
-        phase_path: str,
         name: str,
         description: Optional[str] = None,
+        linked_strategic_phase_slug: Optional[str] = None,
     ) -> Milestone:
-        """Add a new milestone to a phase."""
-        resolved = self.navigator.resolve_path(phase_path)
-
-        if resolved.item_type != "phase":
-            raise ValueError(f"Path must point to a phase, got {resolved.item_type}")
-
-        phase = resolved.item
+        """Add a new strategic milestone to the project, optionally linked to a strategic phase."""
         slug = slugify(name)
 
-        # Check for duplicate slug within phase
-        if any(m.slug == slug for m in phase.milestones):
-            raise ValueError(f"Milestone with slug '{slug}' already exists in phase")
+        if any(m.slug == slug for m in self.project.strategic_milestones):
+            raise ValueError(f"Strategic Milestone with slug '{slug}' already exists")
+
+        if linked_strategic_phase_slug:
+            # Ensure the linked phase exists
+            self.get_strategic_phase(linked_strategic_phase_slug)
+        elif self.project.current_strategic_phase_slug:
+            linked_strategic_phase_slug = self.project.current_strategic_phase_slug
 
         milestone = Milestone(
             slug=slug,
             name=name,
             description=description,
             status=ItemStatus.PENDING,
-            blocks=[],
+            linked_strategic_phase_slug=linked_strategic_phase_slug,
         )
-
-        phase.milestones.append(milestone)
-        phase.updated_at = datetime.now()
+        self.project.strategic_milestones.append(milestone)
         self.project.updated_at = datetime.now()
         return milestone
 
-    def add_block(
-        self,
-        milestone_path: str,
-        name: str,
-        description: Optional[str] = None,
-    ) -> Block:
-        """Add a new block to a milestone."""
-        resolved = self.navigator.resolve_path(milestone_path)
+    def get_strategic_milestone(self, slug: str) -> Milestone:
+        """Get a strategic milestone by its slug."""
+        for milestone in self.project.strategic_milestones:
+            if milestone.slug == slug:
+                return milestone
+        raise ValueError(f"Strategic Milestone with slug '{slug}' not found.")
 
-        if resolved.item_type != "milestone":
-            raise ValueError(
-                f"Path must point to a milestone, got {resolved.item_type}"
-            )
-
-        milestone = resolved.item
-        slug = slugify(name)
-
-        # Check for duplicate slug within milestone
-        if any(b.slug == slug for b in milestone.blocks):
-            raise ValueError(f"Block with slug '{slug}' already exists in milestone")
-
-        block = Block(
-            slug=slug,
-            name=name,
-            description=description,
-            status=ItemStatus.PENDING,
-            tasks=[],
-        )
-
-        milestone.blocks.append(block)
+    def update_strategic_milestone(
+        self, slug: str, name: Optional[str] = None, description: Optional[str] = None
+    ) -> Milestone:
+        """Update a strategic milestone's properties."""
+        milestone = self.get_strategic_milestone(slug)
+        if name:
+            new_slug = slugify(name)
+            if new_slug != slug and any(
+                m.slug == new_slug for m in self.project.strategic_milestones
+            ):
+                raise ValueError(f"Strategic Milestone with slug '{new_slug}' already exists.")
+            milestone.name = name
+            milestone.slug = new_slug
+        if description is not None:
+            milestone.description = description
         milestone.updated_at = datetime.now()
         self.project.updated_at = datetime.now()
-        return block
+        return milestone
 
-    def add_task(
+    def delete_strategic_milestone(self, slug: str) -> None:
+        """Delete a strategic milestone."""
+        milestone = self.get_strategic_milestone(slug)
+        # TODO: Add logic to check if any objectives are linked to this milestone before deleting
+        self.project.strategic_milestones.remove(milestone)
+        self.project.updated_at = datetime.now()
+
+    # ============================================================================
+    # EXECUTION HIERARCHY CREATE OPERATIONS (Objective, Deliverable, Action)
+    # ============================================================================
+
+    def add_objective(
         self,
-        block_path: str,
         name: str,
         description: Optional[str] = None,
-    ) -> Task:
-        """Add a new task to a block."""
-        resolved = self.navigator.resolve_path(block_path)
-
-        if resolved.item_type != "block":
-            raise ValueError(f"Path must point to a block, got {resolved.item_type}")
-
-        block = resolved.item
+        linked_strategic_milestone_slug: Optional[str] = None,
+    ) -> Objective:
+        """Add a new objective to the project, optionally linked to a strategic milestone."""
         slug = slugify(name)
 
-        # Check for duplicate slug within block
-        if any(t.slug == slug for t in block.tasks):
-            raise ValueError(f"Task with slug '{slug}' already exists in block")
+        # Check for duplicate slug within top-level objectives
+        if any(o.slug == slug for o in self.project.objectives):
+            raise ValueError(f"Objective with slug '{slug}' already exists at project level")
 
-        task = Task(
+        if linked_strategic_milestone_slug:
+            self.get_strategic_milestone(linked_strategic_milestone_slug)
+        elif self.project.current_strategic_milestone_slug:
+            linked_strategic_milestone_slug = self.project.current_strategic_milestone_slug
+
+        objective = Objective(
             slug=slug,
             name=name,
             description=description,
             status=ItemStatus.PENDING,
-            subtasks=[],
-            blocked_reason=None,
+            linked_strategic_milestone_slug=linked_strategic_milestone_slug,
         )
-
-        block.tasks.append(task)
-        block.updated_at = datetime.now()
+        self.project.objectives.append(objective)
         self.project.updated_at = datetime.now()
-        return task
+        return objective
 
-    def add_subtask(
+    def add_deliverable(
         self,
-        task_path: str,
+        objective_path: str,
         name: str,
         description: Optional[str] = None,
-    ) -> SubTask:
-        """Add a new subtask to a task."""
-        resolved = self.navigator.resolve_path(task_path)
+    ) -> Deliverable:
+        """Add a new deliverable to an objective."""
+        resolved = self.navigator.resolve_path(objective_path)
 
-        if resolved.item_type != "task":
-            raise ValueError(f"Path must point to a task, got {resolved.item_type}")
+        if resolved.item_type != "objective":
+            raise ValueError(
+                f"Path must point to an objective, got {resolved.item_type}"
+            )
 
-        task = resolved.item
+        objective = resolved.item
         slug = slugify(name)
 
-        # Check for duplicate slug within task
-        if any(s.slug == slug for s in task.subtasks):
-            raise ValueError(f"Subtask with slug '{slug}' already exists in task")
+        if any(d.slug == slug for d in objective.deliverables):
+            raise ValueError(f"Deliverable with slug '{slug}' already exists in objective")
 
-        subtask = SubTask(
+        deliverable = Deliverable(
             slug=slug,
             name=name,
             description=description,
             status=ItemStatus.PENDING,
         )
-
-        task.subtasks.append(subtask)
-        task.updated_at = datetime.now()
+        objective.deliverables.append(deliverable)
+        objective.updated_at = datetime.now()
         self.project.updated_at = datetime.now()
-        return subtask
+        return deliverable
+
+    def add_action(
+        self,
+        deliverable_path: str,
+        name: str,
+        description: Optional[str] = None,
+    ) -> Action:
+        """Add a new action to a deliverable."""
+        resolved = self.navigator.resolve_path(deliverable_path)
+
+        if resolved.item_type != "deliverable":
+            raise ValueError(
+                f"Path must point to a deliverable, got {resolved.item_type}"
+            )
+
+        deliverable = resolved.item
+        slug = slugify(name)
+
+        if any(a.slug == slug for a in deliverable.actions):
+            raise ValueError(f"Action with slug '{slug}' already exists in deliverable")
+
+        action = Action(
+            slug=slug,
+            name=name,
+            description=description,
+            status=ItemStatus.PENDING,
+        )
+        deliverable.actions.append(action)
+        deliverable.updated_at = datetime.now()
+        self.project.updated_at = datetime.now()
+        return action
 
     # ============================================================================
     # READ OPERATIONS
     # ============================================================================
 
-    def get_item(self, path: str) -> Union[Phase, Milestone, Block, Task, SubTask]:
+    def get_item(self, path: str) -> Union[Objective, Deliverable, Action]:
         """Get an item by path."""
         resolved = self.navigator.resolve_path(path)
 
@@ -198,6 +254,8 @@ class PrismCore:
 
     def list_children(self, path: Optional[str] = None) -> List:
         """List children of an item at path."""
+        # This will be handled by the navigator, which needs to be refactored later.
+        # For now, it will use the (soon to be updated) Navigator.
         return self.navigator.get_children(path)
 
     # ============================================================================
@@ -209,13 +267,13 @@ class PrismCore:
         path: str,
         name: Optional[str] = None,
         description: Optional[str] = None,
-    ) -> Union[Phase, Milestone, Block, Task, SubTask]:
+    ) -> Union[Objective, Deliverable, Action]:
         """Update an item's properties."""
         item = self.get_item(path)
 
         if name is not None:
             new_slug = slugify(name)
-            # TODO: Check for slug conflicts with siblings
+            # TODO: Implement slug conflict check for siblings within the new hierarchy
             item.name = name
             item.slug = new_slug
 
@@ -240,10 +298,8 @@ class PrismCore:
 
         # Validate move is allowed
         valid_moves = {
-            "milestone": "phase",
-            "block": "milestone",
-            "task": "block",
-            "subtask": "task",
+            "deliverable": "objective",
+            "action": "deliverable",
         }
 
         if source_type not in valid_moves:
@@ -268,42 +324,34 @@ class PrismCore:
     def _remove_from_parent(
         self,
         path: str,
-        item: Union[Phase, Milestone, Block, Task, SubTask],
+        item: Union[Objective, Deliverable, Action],
         item_type: str,
     ) -> None:
         """Remove an item from its parent's list."""
         parent_path = self.navigator._get_parent_path(path)
 
-        if item_type == "phase":
-            self.project.phases.remove(item)
+        if item_type == "objective":
+            self.project.objectives.remove(item)
         else:
             parent_resolved = self.navigator.resolve_path(parent_path)
             parent = parent_resolved.item
 
-            if item_type == "milestone":
-                parent.milestones.remove(item)
-            elif item_type == "block":
-                parent.blocks.remove(item)
-            elif item_type == "task":
-                parent.tasks.remove(item)
-            elif item_type == "subtask":
-                parent.subtasks.remove(item)
+            if item_type == "deliverable":
+                parent.deliverables.remove(item)
+            elif item_type == "action":
+                parent.actions.remove(item)
 
     def _add_to_parent(
         self,
-        parent: Union[Phase, Milestone, Block, Task],
-        item: Union[Milestone, Block, Task, SubTask],
+        parent: Union[Objective, Deliverable],
+        item: Union[Deliverable, Action],
         item_type: str,
     ) -> None:
         """Add an item to a parent's list."""
-        if item_type == "milestone":
-            parent.milestones.append(item)
-        elif item_type == "block":
-            parent.blocks.append(item)
-        elif item_type == "task":
-            parent.tasks.append(item)
-        elif item_type == "subtask":
-            parent.subtasks.append(item)
+        if item_type == "deliverable":
+            parent.deliverables.append(item)
+        elif item_type == "action":
+            parent.actions.append(item)
 
     # ============================================================================
     # DELETE OPERATIONS
@@ -320,13 +368,9 @@ class PrismCore:
 
         # Check if item has children
         has_children = False
-        if hasattr(item, "milestones") and item.milestones:
+        if hasattr(item, "deliverables") and item.deliverables:
             has_children = True
-        elif hasattr(item, "blocks") and item.blocks:
-            has_children = True
-        elif hasattr(item, "tasks") and item.tasks:
-            has_children = True
-        elif hasattr(item, "subtasks") and item.subtasks:
+        elif hasattr(item, "actions") and item.actions:
             has_children = True
 
         if has_children:
@@ -361,53 +405,39 @@ class PrismCore:
         query: str,
         item_type: Optional[str] = None,
         status: Optional[ItemStatus] = None,
-    ) -> List[tuple[str, Union[Phase, Milestone, Block, Task, SubTask]]]:
+    ) -> List[tuple[str, Union[Objective, Deliverable, Action]]]:
         """
-        Search for items matching criteria.
+        Search for items matching criteria within the execution hierarchy.
 
         Returns:
             List of (path, item) tuples
         """
         results = []
 
-        # Search phases
-        for phase in self.project.phases:
-            if self._matches_search(phase, query, "phase", item_type, status):
-                results.append((phase.slug, phase))
+        # Search objectives
+        for objective in self.project.objectives:
+            if self._matches_search(objective, query, "objective", item_type, status):
+                results.append((objective.slug, objective))
 
-            # Search milestones
-            for milestone in phase.milestones:
-                m_path = f"{phase.slug}/{milestone.slug}"
+            # Search deliverables
+            for deliverable in objective.deliverables:
+                d_path = f"{objective.slug}/{deliverable.slug}"
                 if self._matches_search(
-                    milestone, query, "milestone", item_type, status
+                    deliverable, query, "deliverable", item_type, status
                 ):
-                    results.append((m_path, milestone))
+                    results.append((d_path, deliverable))
 
-                # Search blocks
-                for block in milestone.blocks:
-                    b_path = f"{m_path}/{block.slug}"
-                    if self._matches_search(block, query, "block", item_type, status):
-                        results.append((b_path, block))
-
-                    # Search tasks
-                    for task in block.tasks:
-                        t_path = f"{b_path}/{task.slug}"
-                        if self._matches_search(task, query, "task", item_type, status):
-                            results.append((t_path, task))
-
-                        # Search subtasks
-                        for subtask in task.subtasks:
-                            s_path = f"{t_path}/{subtask.slug}"
-                            if self._matches_search(
-                                subtask, query, "subtask", item_type, status
-                            ):
-                                results.append((s_path, subtask))
+                # Search actions
+                for action in deliverable.actions:
+                    a_path = f"{d_path}/{action.slug}"
+                    if self._matches_search(action, query, "action", item_type, status):
+                        results.append((a_path, action))
 
         return results
 
     def _matches_search(
         self,
-        item: Union[Phase, Milestone, Block, Task, SubTask],
+        item: Union[Objective, Deliverable, Action],
         query: str,
         actual_type: str,
         filter_type: Optional[str],
@@ -433,7 +463,9 @@ class PrismCore:
     # STATUS MANAGEMENT OPERATIONS
     # ============================================================================
 
-    def start_item(self, path: str) -> Union[Phase, Milestone, Block, Task, SubTask]:
+    def start_item(
+        self, path: str
+    ) -> Union[Objective, Deliverable, Action]:
         """Mark an item as in-progress."""
         item = self.get_item(path)
 
@@ -445,7 +477,9 @@ class PrismCore:
         self.project.updated_at = datetime.now()
         return item
 
-    def complete_item(self, path: str) -> Union[Phase, Milestone, Block, Task, SubTask]:
+    def complete_item(
+        self, path: str
+    ) -> Union[Objective, Deliverable, Action]:
         """Mark an item as completed."""
         item = self.get_item(path)
 
@@ -467,7 +501,7 @@ class PrismCore:
 
     def block_item(
         self, path: str, reason: Optional[str] = None
-    ) -> Union[Phase, Milestone, Block, Task, SubTask]:
+    ) -> Union[Objective, Deliverable, Action]:
         """Mark an item as blocked with an optional reason."""
         item = self.get_item(path)
 
@@ -476,7 +510,7 @@ class PrismCore:
 
         item.status = ItemStatus.BLOCKED
 
-        # Only tasks have blocked_reason field
+        # Only Deliverable and Action have blocked_reason field
         if hasattr(item, "blocked_reason"):
             item.blocked_reason = reason
 
@@ -484,7 +518,9 @@ class PrismCore:
         self.project.updated_at = datetime.now()
         return item
 
-    def unblock_item(self, path: str) -> Union[Phase, Milestone, Block, Task, SubTask]:
+    def unblock_item(
+        self, path: str
+    ) -> Union[Objective, Deliverable, Action]:
         """Unblock an item (set back to pending)."""
         item = self.get_item(path)
 
@@ -502,33 +538,25 @@ class PrismCore:
         return item
 
     def _get_incomplete_children(
-        self, item: Union[Phase, Milestone, Block, Task, SubTask]
-    ) -> List[Union[Phase, Milestone, Block, Task, SubTask]]:
+        self, item: Union[Objective, Deliverable, Action]
+    ) -> List[Union[Objective, Deliverable, Action]]:
         """Get all incomplete children of an item."""
         incomplete = []
 
-        if hasattr(item, "milestones"):
+        if hasattr(item, "deliverables"):
             incomplete.extend(
-                [m for m in item.milestones if m.status != ItemStatus.COMPLETED]
+                [d for d in item.deliverables if d.status != ItemStatus.COMPLETED]
             )
-        elif hasattr(item, "blocks"):
+        elif hasattr(item, "actions"):
             incomplete.extend(
-                [b for b in item.blocks if b.status != ItemStatus.COMPLETED]
-            )
-        elif hasattr(item, "tasks"):
-            incomplete.extend(
-                [t for t in item.tasks if t.status != ItemStatus.COMPLETED]
-            )
-        elif hasattr(item, "subtasks"):
-            incomplete.extend(
-                [s for s in item.subtasks if s.status != ItemStatus.COMPLETED]
+                [a for a in item.actions if a.status != ItemStatus.COMPLETED]
             )
 
         return incomplete
 
     def get_status_summary(self, path: Optional[str] = None) -> dict:
         """
-        Get status summary with completion statistics.
+        Get status summary with completion statistics for the execution hierarchy.
 
         Returns:
             Dictionary with status counts and percentages
@@ -537,17 +565,13 @@ class PrismCore:
             item = self.get_item(path)
             children = []
 
-            if hasattr(item, "milestones"):
-                children = item.milestones
-            elif hasattr(item, "blocks"):
-                children = item.blocks
-            elif hasattr(item, "tasks"):
-                children = item.tasks
-            elif hasattr(item, "subtasks"):
-                children = item.subtasks
+            if hasattr(item, "deliverables"):
+                children = item.deliverables
+            elif hasattr(item, "actions"):
+                children = item.actions
         else:
-            # Summary for entire project
-            children = self.project.phases
+            # Summary for entire project, looking at top-level objectives
+            children = self.project.objectives
 
         # Count statuses
         status_counts = {
@@ -584,9 +608,9 @@ class PrismCore:
 
     def get_all_incomplete(
         self, item_type: Optional[str] = None
-    ) -> List[tuple[str, Union[Phase, Milestone, Block, Task, SubTask]]]:
+    ) -> List[tuple[str, Union[Objective, Deliverable, Action]]]:
         """
-        Get all incomplete items in the project.
+        Get all incomplete items in the execution hierarchy of the project.
 
         Args:
             item_type: Optional filter by type
@@ -596,322 +620,45 @@ class PrismCore:
         """
         results = []
 
-        for phase in self.project.phases:
-            if phase.status != ItemStatus.COMPLETED:
-                if not item_type or item_type == "phase":
-                    results.append((phase.slug, phase))
+        for objective in self.project.objectives:
+            if objective.status != ItemStatus.COMPLETED:
+                if not item_type or item_type == "objective":
+                    results.append((objective.slug, objective))
 
-            for milestone in phase.milestones:
-                m_path = f"{phase.slug}/{milestone.slug}"
-                if milestone.status != ItemStatus.COMPLETED:
-                    if not item_type or item_type == "milestone":
-                        results.append((m_path, milestone))
+            for deliverable in objective.deliverables:
+                d_path = f"{objective.slug}/{deliverable.slug}"
+                if deliverable.status != ItemStatus.COMPLETED:
+                    if not item_type or item_type == "deliverable":
+                        results.append((d_path, deliverable))
 
-                for block in milestone.blocks:
-                    b_path = f"{m_path}/{block.slug}"
-                    if block.status != ItemStatus.COMPLETED:
-                        if not item_type or item_type == "block":
-                            results.append((b_path, block))
-
-                    for task in block.tasks:
-                        t_path = f"{b_path}/{task.slug}"
-                        if task.status != ItemStatus.COMPLETED:
-                            if not item_type or item_type == "task":
-                                results.append((t_path, task))
-
-                        for subtask in task.subtasks:
-                            s_path = f"{t_path}/{subtask.slug}"
-                            if subtask.status != ItemStatus.COMPLETED:
-                                if not item_type or item_type == "subtask":
-                                    results.append((s_path, subtask))
+                for action in deliverable.actions:
+                    a_path = f"{d_path}/{action.slug}"
+                    if action.status != ItemStatus.COMPLETED:
+                        if not item_type or item_type == "action":
+                            results.append((a_path, action))
 
         return results
 
     def get_blocked_items(
         self,
-    ) -> List[tuple[str, Union[Phase, Milestone, Block, Task, SubTask]]]:
-        """Get all blocked items in the project."""
+    ) -> List[tuple[str, Union[Objective, Deliverable, Action]]]:
+        """Get all blocked items in the execution hierarchy of the project."""
         results = []
 
-        for phase in self.project.phases:
-            if phase.status == ItemStatus.BLOCKED:
-                results.append((phase.slug, phase))
+        for objective in self.project.objectives:
+            if objective.status == ItemStatus.BLOCKED:
+                results.append((objective.slug, objective))
 
-            for milestone in phase.milestones:
-                m_path = f"{phase.slug}/{milestone.slug}"
-                if milestone.status == ItemStatus.BLOCKED:
-                    results.append((m_path, milestone))
+            for deliverable in objective.deliverables:
+                d_path = f"{objective.slug}/{deliverable.slug}"
+                if deliverable.status == ItemStatus.BLOCKED:
+                    results.append((d_path, deliverable))
 
-                for block in milestone.blocks:
-                    b_path = f"{m_path}/{block.slug}"
-                    if block.status == ItemStatus.BLOCKED:
-                        results.append((b_path, block))
-
-                    for task in block.tasks:
-                        t_path = f"{b_path}/{task.slug}"
-                        if task.status == ItemStatus.BLOCKED:
-                            results.append((t_path, task))
-
-                        for subtask in task.subtasks:
-                            s_path = f"{t_path}/{subtask.slug}"
-                            if subtask.status == ItemStatus.BLOCKED:
-                                results.append((s_path, subtask))
+                for action in deliverable.actions:
+                    a_path = f"{d_path}/{action.slug}"
+                    if action.status == ItemStatus.BLOCKED:
+                        results.append((a_path, action))
 
         return results
 
-    # ============================================================================
-    # ORPHAN MANAGEMENT OPERATIONS
-    # ============================================================================
 
-    def add_orphan(
-        self,
-        name: str,
-        description: Optional[str] = None,
-    ) -> Task:
-        """
-        Create a new orphan task idea.
-
-        Orphans are unparented tasks that can be fostered into the tree later.
-
-        Args:
-            name: Orphan name
-            description: Optional description
-
-        Returns:
-            The created orphan Task
-        """
-        slug = slugify(name)
-
-        # Check for duplicate slug in orphans
-        if any(o.slug == slug for o in self.project.orphans):
-            raise ValueError(f"Orphan with slug '{slug}' already exists")
-
-        orphan = Task(
-            slug=slug,
-            name=name,
-            description=description,
-            status=ItemStatus.PENDING,
-            subtasks=[],
-            blocked_reason=None,
-        )
-
-        self.project.orphans.append(orphan)
-        self.project.updated_at = datetime.now()
-        return orphan
-
-    def list_orphans(self) -> List[Task]:
-        """
-        List all orphan tasks.
-
-        Returns:
-            List of orphan tasks
-        """
-        return self.project.orphans
-
-    def get_orphan(self, slug: str) -> Task:
-        """
-        Get an orphan by slug.
-
-        Args:
-            slug: The orphan's slug
-
-        Returns:
-            The orphan task
-
-        Raises:
-            ValueError: If orphan not found
-        """
-        for orphan in self.project.orphans:
-            if orphan.slug == slug:
-                return orphan
-
-        raise ValueError(f"Orphan not found: {slug}")
-
-    def update_orphan(
-        self,
-        slug: str,
-        name: Optional[str] = None,
-        description: Optional[str] = None,
-    ) -> Task:
-        """
-        Update an orphan's properties.
-
-        Args:
-            slug: The orphan's slug
-            name: New name
-            description: New description
-
-        Returns:
-            The updated orphan
-        """
-        orphan = self.get_orphan(slug)
-
-        if name is not None:
-            new_slug = slugify(name)
-            # Check for conflicts
-            if new_slug != slug and any(
-                o.slug == new_slug for o in self.project.orphans
-            ):
-                raise ValueError(f"Orphan with slug '{new_slug}' already exists")
-            orphan.name = name
-            orphan.slug = new_slug
-
-        if description is not None:
-            orphan.description = description
-
-        orphan.updated_at = datetime.now()
-        self.project.updated_at = datetime.now()
-        return orphan
-
-    def delete_orphan(self, slug: str) -> None:
-        """
-        Delete an orphan.
-
-        Args:
-            slug: The orphan's slug
-
-        Raises:
-            ValueError: If orphan not found
-        """
-        orphan = self.get_orphan(slug)
-        self.project.orphans.remove(orphan)
-        self.project.updated_at = datetime.now()
-
-    def foster_orphan(
-        self,
-        orphan_slug: str,
-        parent_path: str,
-        new_slug: Optional[str] = None,
-    ) -> Task:
-        """
-        Adopt an orphan into the project tree.
-
-        Moves the orphan from the orphans list into a block as a task.
-
-        Args:
-            orphan_slug: Slug of the orphan to foster
-            parent_path: Path to the parent block
-            new_slug: Optional new slug for the fostered task
-
-        Returns:
-            The fostered task (now part of the tree)
-
-        Raises:
-            ValueError: If orphan not found or parent is not a block
-        """
-        # Get the orphan
-        orphan = self.get_orphan(orphan_slug)
-
-        # Validate parent is a block
-        resolved = self.navigator.resolve_path(parent_path)
-        if resolved.item_type != "block":
-            raise ValueError(
-                f"Orphans can only be fostered into blocks, got {resolved.item_type}"
-            )
-
-        block = resolved.item
-
-        # Determine the slug for the fostered task
-        target_slug = new_slug if new_slug else orphan.slug
-        if new_slug:
-            target_slug = slugify(new_slug)
-
-        # Check for slug conflicts in target block
-        if any(t.slug == target_slug for t in block.tasks):
-            raise ValueError(f"Task with slug '{target_slug}' already exists in block")
-
-        # Update orphan's slug if needed
-        if target_slug != orphan.slug:
-            orphan.slug = target_slug
-
-        # Remove from orphans list
-        self.project.orphans.remove(orphan)
-
-        # Add to block's tasks
-        block.tasks.append(orphan)
-
-        # Update timestamps
-        orphan.updated_at = datetime.now()
-        block.updated_at = datetime.now()
-        self.project.updated_at = datetime.now()
-
-        return orphan
-
-    def orphan_task(self, task_path: str) -> Task:
-        """
-        Convert an existing task in the tree into an orphan.
-
-        This is the reverse of fostering - removes a task from its block
-        and adds it to the orphans list.
-
-        Args:
-            task_path: Path to the task to orphan
-
-        Returns:
-            The orphaned task
-
-        Raises:
-            ValueError: If path doesn't point to a task or task has subtasks
-        """
-        resolved = self.navigator.resolve_path(task_path)
-
-        if resolved.item_type != "task":
-            raise ValueError(f"Can only orphan tasks, got {resolved.item_type}")
-
-        task = resolved.item
-
-        # Don't allow orphaning tasks with subtasks
-        if task.subtasks:
-            raise ValueError(
-                f"Cannot orphan task '{task.name}' because it has {len(task.subtasks)} subtasks. "
-                "Delete or move subtasks first."
-            )
-
-        # Check for slug conflicts in orphans
-        if any(o.slug == task.slug for o in self.project.orphans):
-            # Generate a unique slug
-            base_slug = task.slug
-            counter = 1
-            while any(o.slug == f"{base_slug}-{counter}" for o in self.project.orphans):
-                counter += 1
-            task.slug = f"{base_slug}-{counter}"
-
-        # Remove from parent block
-        parent_path = resolved.parent_path
-        parent_resolved = self.navigator.resolve_path(parent_path)
-        parent_block = parent_resolved.item
-        parent_block.tasks.remove(task)
-
-        # Add to orphans
-        self.project.orphans.append(task)
-
-        # Update timestamps
-        task.updated_at = datetime.now()
-        parent_block.updated_at = datetime.now()
-        self.project.updated_at = datetime.now()
-
-        return task
-
-    def search_orphans(self, query: str) -> List[Task]:
-        """
-        Search orphans by name or description.
-
-        Args:
-            query: Search query
-
-        Returns:
-            List of matching orphans
-        """
-        query_lower = query.lower()
-        results = []
-
-        for orphan in self.project.orphans:
-            name_match = query_lower in orphan.name.lower()
-            desc_match = (
-                orphan.description and query_lower in orphan.description.lower()
-            )
-
-            if name_match or desc_match:
-                results.append(orphan)
-
-        return results
