@@ -864,14 +864,27 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
         else:
             click.echo("  No strategic milestone currently active.")
         
-        # Execution Hierarchy Tree (Current)
-        click.echo("\nExecution Hierarchy Tree (Current):")
+        # Execution Hierarchy Tree
+        click.echo("\nExecution Hierarchy Tree:")
         execution_tree = core.get_execution_hierarchy_tree()
         if execution_tree:
             for node in execution_tree:
                 _print_tree_node(node)
         else:
             click.echo("  No objectives defined yet.")
+
+    except ValueError as e:
+        click.echo(f"Error: {e}")
+        raise click.Abort()
+
+@cli.command("strategic-archive")
+@click.pass_context
+def strategic_archive(ctx: click.Context) -> None:
+    """Show archived strategic phases and milestones with their execution hierarchies."""
+    storage, core = load_project_and_core()
+
+    try:
+        summary = core.get_status_summary() # Call get_status_summary without path, as it's for the whole project
 
         # Archived Phases
         if summary["archived_phases"]:
@@ -919,6 +932,9 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
                             _print_tree_node(node, indent_level=3)
                     else:
                         click.echo("    No objectives completed under this milestone.")
+        
+        if not summary["archived_phases"] and not summary["archived_milestones"]:
+            click.echo("No archived strategic phases or milestones found.")
 
 
     except ValueError as e:
