@@ -17,17 +17,37 @@ Prism is a CLI-based project management tool that helps you manage your projects
 
 
 
+
+
+
+
 -   **📊 3-Level Execution Hierarchy**: Objective → Deliverable → Action
 
--   **⭐ Decoupled Strategic Planning**: Define project-level Strategic Phases and Milestones separately from the execution hierarchy, with flexible linking.
+
+
+-   **⭐ Decoupled Strategic Planning**: Define project-level Strategic Phases and Milestones separately from the execution hierarchy, with flexible linking and clear archiving of past strategic alignments.
+
+
+
+-   **📚 Archived Strategic Data**: View past Strategic Phases and Milestones, complete with the execution hierarchy (Objectives, Deliverables, Actions) that was completed under them.
+
+
 
 -   **🗂️ Path-Based Navigation**: Use filesystem-like paths (`feature-x/backend/database-schema`)
 
+
+
 -   **🔍 Smart Path Resolution**: Supports relative paths, shortcuts, and special symbols
+
+
 
 -   **💾 Single JSON File**: Git-friendly storage with Pydantic validation
 
+
+
 -   **🚀 Git-like Workflow**: Works from any subdirectory in your project
+
+
 
 -   **⚡ Fast & Lightweight**: Pure Python, minimal dependencies
 
@@ -163,7 +183,7 @@ Project
 
 ### Strategic Planning (Decoupled)
 
-While the execution hierarchy focuses on immediate tasks, Prism allows for decoupled *strategic planning* using **Strategic Phases** and **Strategic Milestones**. These are project-level descriptors that provide long-term context and don't directly contain executable items.
+While the execution hierarchy focuses on immediate tasks, Prism allows for decoupled *strategic planning* using **Strategic Phases** and **Strategic Milestones**. These are project-level descriptors that provide long-term context.
 
 ```
 Project
@@ -175,11 +195,13 @@ Project
 #### 1. **Strategic Phase** - Broad stages of the project lifecycle
 - Example: "Discovery", "Design", "Development Alpha", "Beta Testing", "Launch"
 - A project can be aligned with a `current_strategic_phase`.
+- **Archiving**: When a new Strategic Phase is set as current, the previously current phase (if any) is automatically completed and archived. All milestones linked to the archived phase are also completed and archived.
 
 #### 2. **Strategic Milestone** - Key checkpoints or achievements
 - Example: "Architecture Approved", "API Spec Finalized", "All Tests Pass", "User Acceptance Complete"
 - A project can be aligned with a `current_strategic_milestone`.
-- **Linking**: `Objectives` can be optionally linked to a `Strategic Milestone` for contextual alignment. Similarly, `Strategic Milestones` can be linked to a `Strategic Phase`. These links are for reporting and context, not for strict containment within the execution path.
+- **Archiving**: When a new Strategic Milestone is set as current, the previously current milestone (if any) is automatically completed and archived.
+- **Linking**: `Objectives` can be optionally linked to a `Strategic Milestone` for contextual alignment. Similarly, `Strategic Milestones` can be linked to a `Strategic Phase`. These links are crucial for viewing archived data, as the execution hierarchy (Objectives, Deliverables, Actions) linked to a Milestone (and indirectly, to a Phase) at the time of its completion is captured and associated with the archived strategic item.
 
 ## 📚 Command Reference
 
@@ -228,6 +250,7 @@ Project
 | `prism tree [-p path]` | Show execution tree structure |
 | `prism tree --depth 2` | Limit execution tree depth |
 | `prism show [-p path]` | Show execution item details |
+| `prism strategic-archive` | Show archived strategic phases and milestones with their execution hierarchies |
 
 ### CRUD Operations (Execution Hierarchy)
 
@@ -250,7 +273,7 @@ Project
 | `prism complete [-p path]` | Mark execution item as completed |
 | `prism block [-p path] [-r reason]` | Mark execution item as blocked with reason |
 | `prism unblock [-p path]` | Unblock execution item |
-| `prism status [-p path]` | Show status overview for execution items |
+| `prism status [-p path]` | Show status overview, current strategic context, and current execution hierarchy |
 
 
 
@@ -364,8 +387,11 @@ prism unblock .
 # Complete
 prism complete .
 
-# Check status of parent objective
-prism status -p ..
+# Check current overall status (no archived data)
+prism status
+
+# View archived strategic data
+prism strategic-archive
 ```
 
 ## 🏗️ Project Structure
