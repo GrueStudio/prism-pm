@@ -956,7 +956,7 @@ def _print_tree_node(node: dict, indent_level: int = 0):
         ItemStatus.BLOCKED.value: "✕",
     }.get(node["status"], "?") # Use .get with default for safety
 
-    click.echo(f"{indent}{status_symbol} {node['name']} ({node['type']})")
+    click.echo(f"{indent}{status_symbol} {node['name']} ({node['slug']})")
     if node.get("children"):
         for child in node["children"]:
             _print_tree_node(child, indent_level + 1)
