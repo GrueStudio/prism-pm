@@ -266,6 +266,70 @@ def update_strategic_milestone(
         raise click.Abort()
 
 
+@project.command("complete-strategic-phase")
+@click.argument("slug")
+@click.pass_context
+def complete_strategic_phase(ctx: click.Context, slug: str) -> None:
+    """Mark a strategic phase as completed."""
+    storage, core = load_project_and_core()
+
+    try:
+        phase = core.complete_strategic_phase(slug)
+        save_project(storage, core)
+        click.echo(f"Completed strategic phase: {phase.slug}")
+    except ValueError as e:
+        click.echo(f"Error: {e}")
+        raise click.Abort()
+
+
+@project.command("complete-strategic-milestone")
+@click.argument("slug")
+@click.pass_context
+def complete_strategic_milestone(ctx: click.Context, slug: str) -> None:
+    """Mark a strategic milestone as completed."""
+    storage, core = load_project_and_core()
+
+    try:
+        milestone = core.complete_strategic_milestone(slug)
+        save_project(storage, core)
+        click.echo(f"Completed strategic milestone: {milestone.slug}")
+    except ValueError as e:
+        click.echo(f"Error: {e}")
+        raise click.Abort()
+
+
+@project.command("uncomplete-strategic-phase")
+@click.argument("slug")
+@click.pass_context
+def uncomplete_strategic_phase(ctx: click.Context, slug: str) -> None:
+    """Unmark a strategic phase as completed (set to pending)."""
+    storage, core = load_project_and_core()
+
+    try:
+        phase = core.update_strategic_phase(slug, status=ItemStatus.PENDING)
+        save_project(storage, core)
+        click.echo(f"Strategic phase '{phase.slug}' set to pending.")
+    except ValueError as e:
+        click.echo(f"Error: {e}")
+        raise click.Abort()
+
+
+@project.command("uncomplete-strategic-milestone")
+@click.argument("slug")
+@click.pass_context
+def uncomplete_strategic_milestone(ctx: click.Context, slug: str) -> None:
+    """Unmark a strategic milestone as completed (set to pending)."""
+    storage, core = load_project_and_core()
+
+    try:
+        milestone = core.update_strategic_milestone(slug, status=ItemStatus.PENDING)
+        save_project(storage, core)
+        click.echo(f"Strategic milestone '{milestone.slug}' set to pending.")
+    except ValueError as e:
+        click.echo(f"Error: {e}")
+        raise click.Abort()
+
+
 @project.command("del-strategic-milestone")
 @click.argument("slug")
 @click.option("-f", "--force", is_flag=True, help="Delete without confirmation")
@@ -371,11 +435,15 @@ def nav(ctx: click.Context, path: str) -> None:
 
 
 @cli.command()
+@click.option("--indicator", is_flag=True, help="Show status indicators in path")
 @click.pass_context
-def path(ctx: click.Context) -> None:
+def path(ctx: click.Context, indicator: bool) -> None:
     """Show current navigation path."""
     storage, core = load_project_and_core()
-    click.echo(core.project.navigation.current_path)
+    if indicator:
+        click.echo(core.get_path_with_indicators())
+    else:
+        click.echo(core.project.navigation.current_path)
 
 
 @cli.command()
@@ -826,13 +894,27 @@ def unblock(ctx: click.Context, target_path: Optional[str]) -> None:
 
 @cli.command()
 @click.option("-p", "--path", "target_path", help="Path to show status for")
+@click.option("--current-objective", "current_objective_flag", is_flag=True, help="Show tree from current objective")
+@click.option("--current-deliverable", "current_deliverable_flag", is_flag=True, help="Show tree from current deliverable")
+@click.option("--current", "current_flag", is_flag=True, help="Show tree from current context (objective or deliverable)")
 @click.pass_context
-def status(ctx: click.Context, target_path: Optional[str]) -> None:
+def status(ctx: click.Context, target_path: Optional[str], current_objective_flag: bool, current_deliverable_flag: bool, current_flag: bool) -> None:
     """Show status overview with completion statistics, current strategic context, and execution hierarchy."""
     storage, core = load_project_and_core()
 
     try:
-        summary = core.get_status_summary(target_path)
+        # Determine effective flags for filtering
+        effective_current_objective = current_objective_flag
+        effective_current_deliverable = current_deliverable_flag
+
+        if current_flag:
+            resolved_path = core.navigator.resolve_path(core.project.navigation.current_path)
+            if resolved_path.item_type == 'objective':
+                effective_current_objective = True
+            elif resolved_path.item_type == 'deliverable':
+                effective_current_deliverable = True
+        
+        summary = core.get_status_summary(target_path, current_objective=effective_current_objective, current_deliverable=effective_current_deliverable)
 
         click.echo("\nStatus Summary:")
         click.echo(f"  Total: {summary['total']}")
@@ -850,6 +932,8 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
             click.echo(f"  Status: {phase_info['status']}")
             if phase_info["description"]:
                 click.echo(f"  Description: {phase_info['description']}")
+            if phase_info["status"] == ItemStatus.COMPLETED.value and phase_info.get("completed_at"):
+                click.echo(f"  Completed On: {phase_info['completed_at']}")
         else:
             click.echo("  No strategic phase currently active.")
 
@@ -861,12 +945,27 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
             click.echo(f"  Status: {milestone_info['status']}")
             if milestone_info["description"]:
                 click.echo(f"  Description: {milestone_info['description']}")
+            if milestone_info["status"] == ItemStatus.COMPLETED.value and milestone_info.get("completed_at"):
+                click.echo(f"  Completed On: {milestone_info['completed_at']}")
         else:
             click.echo("  No strategic milestone currently active.")
         
         # Execution Hierarchy Tree
+        path_indicator = ""
+
+        if effective_current_objective:
+            path_indicator = core.get_path_with_indicators()
+            execution_tree = core.get_execution_hierarchy_tree(current_objective=True)
+        elif effective_current_deliverable:
+            path_indicator = core.get_path_with_indicators()
+            execution_tree = core.get_execution_hierarchy_tree(current_deliverable=True)
+        else:
+            execution_tree = core.get_execution_hierarchy_tree()
+
+        if path_indicator:
+            click.echo(f"\n{path_indicator}")
+
         click.echo("\nExecution Hierarchy Tree:")
-        execution_tree = core.get_execution_hierarchy_tree()
         if execution_tree:
             for node in execution_tree:
                 _print_tree_node(node)

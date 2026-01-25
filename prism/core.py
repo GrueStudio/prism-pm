@@ -28,88 +28,6 @@ class PrismCore:
     # STRATEGIC ITEM MANAGEMENT (Phase & Milestone)
     # ============================================================================
 
-    def add_strategic_phase(
-        self,
-        name: str,
-        description: Optional[str] = None,
-    ) -> Phase:
-        """Add a new strategic phase to the project."""
-        slug = slugify(name)
-
-        if any(p.slug == slug for p in self.project.strategic_phases):
-            raise ValueError(f"Strategic Phase with slug '{slug}' already exists")
-
-        phase = Phase(
-            slug=slug,
-            name=name,
-            description=description,
-            status=ItemStatus.PENDING,
-        )
-        self.project.strategic_phases.append(phase)
-        self.project.updated_at = datetime.now()
-        return phase
-
-    def get_strategic_phase(self, slug: str) -> Phase:
-        """Get a strategic phase by its slug."""
-        for phase in self.project.strategic_phases:
-            if phase.slug == slug:
-                return phase
-        raise ValueError(f"Strategic Phase with slug '{slug}' not found.")
-
-    def update_strategic_phase(
-        self, slug: str, name: Optional[str] = None, description: Optional[str] = None
-    ) -> Phase:
-        """Update a strategic phase's properties."""
-        phase = self.get_strategic_phase(slug)
-        if name:
-            new_slug = slugify(name)
-            if new_slug != slug and any(
-                p.slug == new_slug for p in self.project.strategic_phases
-            ):
-                raise ValueError(f"Strategic Phase with slug '{new_slug}' already exists.")
-            phase.name = name
-            phase.slug = new_slug
-        if description is not None:
-            phase.description = description
-        phase.updated_at = datetime.now()
-        self.project.updated_at = datetime.now()
-        return phase
-
-    def delete_strategic_phase(self, slug: str) -> None:
-        """Delete a strategic phase."""
-        phase = self.get_strategic_phase(slug)
-        # TODO: Add logic to check if any milestones are linked to this phase before deleting
-        self.project.strategic_phases.remove(phase)
-        self.project.updated_at = datetime.now()
-
-    def add_strategic_milestone(
-        self,
-        name: str,
-        description: Optional[str] = None,
-        linked_strategic_phase_slug: Optional[str] = None,
-    ) -> Milestone:
-        """Add a new strategic milestone to the project, optionally linked to a strategic phase."""
-        slug = slugify(name)
-
-        if any(m.slug == slug for m in self.project.strategic_milestones):
-            raise ValueError(f"Strategic Milestone with slug '{slug}' already exists")
-
-        if linked_strategic_phase_slug:
-            # Ensure the linked phase exists
-            self.get_strategic_phase(linked_strategic_phase_slug)
-        elif self.project.current_strategic_phase_slug:
-            linked_strategic_phase_slug = self.project.current_strategic_phase_slug
-
-        milestone = Milestone(
-            slug=slug,
-            name=name,
-            description=description,
-            status=ItemStatus.PENDING,
-            linked_strategic_phase_slug=linked_strategic_phase_slug,
-        )
-        self.project.strategic_milestones.append(milestone)
-        self.project.updated_at = datetime.now()
-        return milestone
 
     def get_strategic_milestone(self, slug: str) -> Milestone:
         """Get a strategic milestone by its slug."""
@@ -119,7 +37,7 @@ class PrismCore:
         raise ValueError(f"Strategic Milestone with slug '{slug}' not found.")
 
     def update_strategic_milestone(
-        self, slug: str, name: Optional[str] = None, description: Optional[str] = None
+        self, slug: str, name: Optional[str] = None, description: Optional[str] = None, status: Optional[ItemStatus] = None
     ) -> Milestone:
         """Update a strategic milestone's properties."""
         milestone = self.get_strategic_milestone(slug)
@@ -133,8 +51,74 @@ class PrismCore:
             milestone.slug = new_slug
         if description is not None:
             milestone.description = description
+        if status:
+            if milestone.status == ItemStatus.COMPLETED and status != ItemStatus.COMPLETED:
+                milestone.completed_at = None
+            milestone.status = status
         milestone.updated_at = datetime.now()
         self.project.updated_at = datetime.now()
+        return milestone
+
+    def complete_strategic_phase(self, slug: str) -> Phase:
+        """Mark a strategic phase as completed."""
+        phase = self.get_strategic_phase(slug)
+
+        if phase.status == ItemStatus.COMPLETED:
+            raise ValueError(f"Strategic Phase '{phase.name}' is already completed.")
+        
+        # Check if all linked milestones are completed
+        incomplete_milestones = [
+            m.name for m in self.project.strategic_milestones
+            if m.linked_strategic_phase_slug == phase.slug and m.status != ItemStatus.COMPLETED
+        ]
+        if incomplete_milestones:
+            raise ValueError(
+                f"Cannot complete strategic phase '{phase.name}' because it has "
+                f"incomplete linked milestones: {', '.join(incomplete_milestones)}"
+            )
+
+        phase.status = ItemStatus.COMPLETED
+        phase.completed_at = datetime.now()
+        phase.updated_at = datetime.now()
+        self.project.updated_at = datetime.now()
+
+        # Capture slugs of completed milestones under this phase
+        phase.completed_milestones_slugs = [
+            m.slug for m in self.project.strategic_milestones
+            if m.linked_strategic_phase_slug == phase.slug and m.status == ItemStatus.COMPLETED
+        ]
+
+        return phase
+
+    def complete_strategic_milestone(self, slug: str) -> Milestone:
+        """Mark a strategic milestone as completed."""
+        milestone = self.get_strategic_milestone(slug)
+
+        if milestone.status == ItemStatus.COMPLETED:
+            raise ValueError(f"Strategic Milestone '{milestone.name}' is already completed.")
+        
+        # Check if all linked objectives are completed
+        incomplete_objectives = [
+            obj.name for obj in self.project.objectives
+            if obj.linked_strategic_milestone_slug == milestone.slug and obj.status != ItemStatus.COMPLETED
+        ]
+        if incomplete_objectives:
+            raise ValueError(
+                f"Cannot complete strategic milestone '{milestone.name}' because it has "
+                f"incomplete linked objectives: {', '.join(incomplete_objectives)}"
+            )
+
+        milestone.status = ItemStatus.COMPLETED
+        milestone.completed_at = datetime.now()
+        milestone.updated_at = datetime.now()
+        self.project.updated_at = datetime.now()
+
+        # Capture slugs of completed objectives under this milestone
+        milestone.completed_objectives_slugs = [
+            obj.slug for obj in self.project.objectives
+            if obj.linked_strategic_milestone_slug == milestone.slug and obj.status == ItemStatus.COMPLETED
+        ]
+
         return milestone
 
     def delete_strategic_milestone(self, slug: str) -> None:
@@ -184,6 +168,11 @@ class PrismCore:
                 previous_milestone = self.get_strategic_milestone(self.project.current_strategic_milestone_slug)
                 previous_milestone.status = ItemStatus.COMPLETED
                 previous_milestone.completed_at = datetime.now()
+                # Capture objectives linked to this milestone
+                previous_milestone.completed_objectives_slugs = [
+                    obj.slug for obj in self.project.objectives
+                    if obj.linked_strategic_milestone_slug == previous_milestone.slug and obj.status == ItemStatus.COMPLETED
+                ]
             except ValueError:
                 # Previous milestone might have been deleted, ignore
                 pass
@@ -219,7 +208,7 @@ class PrismCore:
         raise ValueError(f"Strategic Phase with slug '{slug}' not found.")
 
     def update_strategic_phase(
-        self, slug: str, name: Optional[str] = None, description: Optional[str] = None
+        self, slug: str, name: Optional[str] = None, description: Optional[str] = None, status: Optional[ItemStatus] = None
     ) -> Phase:
         """Update a strategic phase's properties."""
         phase = self.get_strategic_phase(slug)
@@ -233,6 +222,10 @@ class PrismCore:
             phase.slug = new_slug
         if description is not None:
             phase.description = description
+        if status:
+            if phase.status == ItemStatus.COMPLETED and status != ItemStatus.COMPLETED:
+                phase.completed_at = None
+            phase.status = status
         phase.updated_at = datetime.now()
         self.project.updated_at = datetime.now()
         return phase
@@ -372,8 +365,11 @@ class PrismCore:
     # READ OPERATIONS
     # ============================================================================
 
-    def get_item(self, path: str) -> Union[Objective, Deliverable, Action]:
+    def get_item(self, path: str) -> Union[Objective, Deliverable, Action, PrismProject]:
         """Get an item by path."""
+        if path == "~":
+            return self.project
+
         resolved = self.navigator.resolve_path(path)
 
         if not resolved.item:
@@ -683,7 +679,7 @@ class PrismCore:
 
         return incomplete
 
-    def get_status_summary(self, path: Optional[str] = None) -> dict:
+    def get_status_summary(self, path: Optional[str] = None, current_objective: bool = False, current_deliverable: bool = False) -> dict:
         """
         Get status summary with completion statistics for the execution hierarchy.
 
@@ -704,6 +700,7 @@ class PrismCore:
                     "name": phase.name,
                     "description": phase.description,
                     "status": phase.status.value,
+                    "completed_at": phase.completed_at.isoformat() if phase.completed_at else None,
                 }
             except ValueError:
                 pass # Phase not found, already archived or deleted
@@ -716,6 +713,7 @@ class PrismCore:
                     "name": milestone.name,
                     "description": milestone.description,
                     "status": milestone.status.value,
+                    "completed_at": milestone.completed_at.isoformat() if milestone.completed_at else None,
                 }
             except ValueError:
                 pass # Milestone not found, already archived or deleted
@@ -750,18 +748,47 @@ class PrismCore:
                 })
         summary["archived_milestones"] = archived_milestones
 
+        children_for_summary = []
 
-        if path:
+        if current_objective:
+            current_path = self.project.navigation.current_path
+            resolved_path = self.navigator.resolve_path(current_path)
+            if resolved_path.item_type == 'objective':
+                children_for_summary = [resolved_path.item]
+            elif resolved_path.item_type == 'deliverable':
+                parent_objective_path = resolved_path.parent_path
+                children_for_summary = [self.get_item(parent_objective_path)] if parent_objective_path != "~" else []
+            elif resolved_path.item_type == 'action':
+                grandparent_objective_path = self.navigator._get_parent_path(resolved_path.parent_path)
+                children_for_summary = [self.get_item(grandparent_objective_path)] if grandparent_objective_path != "~" else []
+            else:
+                children_for_summary = [] 
+        elif current_deliverable:
+            current_path = self.project.navigation.current_path
+            resolved_path = self.navigator.resolve_path(current_path)
+            if resolved_path.item_type == 'deliverable':
+                deliverable = resolved_path.item
+                temp_objective = Objective(slug="temp", name="temp", status=ItemStatus.PENDING) # Use a temp objective to hold the deliverable
+                temp_objective.deliverables.append(deliverable)
+                children_for_summary = temp_objective.deliverables # The deliverable is now treated as a 'child' for summary calculation
+            elif resolved_path.item_type == 'action':
+                parent_deliverable_path = resolved_path.parent_path
+                children_for_summary = [self.get_item(parent_deliverable_path)]
+            else:
+                children_for_summary = []
+        elif path:
             item = self.get_item(path)
-            children = []
 
             if hasattr(item, "deliverables"):
-                children = item.deliverables
+                children_for_summary = item.deliverables
             elif hasattr(item, "actions"):
-                children = item.actions
+                children_for_summary = item.actions
+            else:
+                # If path points to an action, its summary should be just itself
+                children_for_summary = [item]
         else:
             # Summary for entire project, looking at top-level objectives
-            children = self.project.objectives
+            children_for_summary = self.project.objectives
 
         # Count statuses
         status_counts = {
@@ -771,10 +798,16 @@ class PrismCore:
             ItemStatus.BLOCKED: 0,
         }
 
-        for child in children:
-            status_counts[child.status] += 1
+        # Need to iterate through all children and their descendants to get correct summary
+        all_items_in_view = []
+        for item in children_for_summary:
+            all_items_in_view.extend(self._get_descendants(item))
+            all_items_in_view.append(item) # Include the item itself
 
-        total = len(children)
+        for item in all_items_in_view:
+            status_counts[item.status] += 1
+
+        total = len(all_items_in_view)
 
         if total == 0:
             summary.update({
@@ -798,7 +831,42 @@ class PrismCore:
         })
         return summary
 
-    def get_execution_hierarchy_tree(self, objective_slugs: Optional[List[str]] = None) -> List[dict]:
+    def _get_descendants(self, item: Union[Objective, Deliverable, Action]) -> List[Union[Objective, Deliverable, Action]]:
+        """Recursively get all descendants of an item."""
+        descendants = []
+        if hasattr(item, "deliverables"):
+            for deliverable in item.deliverables:
+                descendants.append(deliverable)
+                descendants.extend(self._get_descendants(deliverable))
+        if hasattr(item, "actions"):
+            for action in item.actions:
+                descendants.append(action)
+                descendants.extend(self._get_descendants(action))
+        return descendants
+
+    def get_path_with_indicators(self) -> str:
+        """Get the current navigation path with status indicators."""
+        path = self.project.navigation.current_path
+        if not path or path == "~":
+            return "~"
+
+        segments = path.split("/")
+        indicator_path = []
+        current_path_so_far = []
+
+        for segment in segments:
+            current_path_so_far.append(segment)
+            item_path = "/".join(current_path_so_far)
+            try:
+                item = self.get_item(item_path)
+                status_char = item.status.value[0].lower()
+                indicator_path.append(f"({status_char}) {segment}")
+            except ValueError:
+                indicator_path.append(f"(?) {segment}")  # Should not happen
+
+        return " / ".join(indicator_path)
+
+    def get_execution_hierarchy_tree(self, objective_slugs: Optional[List[str]] = None, current_objective: bool = False, current_deliverable: bool = False) -> List[dict]:
         """
         Generates a hierarchical tree structure of objectives, deliverables, and actions.
         If objective_slugs is provided, generates the tree only for those objectives.
@@ -809,9 +877,90 @@ class PrismCore:
         """
         tree = []
         target_objectives = self.project.objectives
-        if objective_slugs:
-            target_objectives = [obj for obj in self.project.objectives if obj.slug in objective_slugs]
 
+        if current_objective:
+            current_path = self.project.navigation.current_path
+            resolved_path = self.navigator.resolve_path(current_path)
+            if resolved_path.item_type == 'objective':
+                target_objectives = [resolved_path.item]
+            elif resolved_path.item_type == 'deliverable':
+                parent_objective_path = resolved_path.parent_path
+                target_objectives = [self.get_item(parent_objective_path)]
+            elif resolved_path.item_type == 'action':
+                grandparent_objective_path = self.navigator._get_parent_path(resolved_path.parent_path)
+                target_objectives = [self.get_item(grandparent_objective_path)]
+            else:
+                return [] # No relevant item found at current path for objective view
+        elif current_deliverable:
+            current_path = self.project.navigation.current_path
+            resolved_path = self.navigator.resolve_path(current_path)
+            if resolved_path.item_type == 'deliverable':
+                parent_objective_path = resolved_path.parent_path
+                parent_objective = self.get_item(parent_objective_path)
+                
+                obj_node = {
+                    "name": parent_objective.name,
+                    "slug": parent_objective.slug,
+                    "status": parent_objective.status.value,
+                    "type": "objective",
+                    "children": []
+                }
+
+                deliverable = resolved_path.item
+                del_node = {
+                    "name": deliverable.name,
+                    "slug": deliverable.slug,
+                    "status": deliverable.status.value,
+                    "type": "deliverable",
+                    "children": []
+                }
+                for action in deliverable.actions:
+                    act_node = {
+                        "name": action.name,
+                        "slug": action.slug,
+                        "status": action.status.value,
+                        "type": "action"
+                    }
+                    del_node["children"].append(act_node)
+                obj_node["children"].append(del_node)
+                return [obj_node]
+            elif resolved_path.item_type == 'action':
+                parent_deliverable_path = resolved_path.parent_path
+                parent_deliverable = self.get_item(parent_deliverable_path)
+                parent_objective_path = self.navigator._get_parent_path(parent_deliverable_path)
+                parent_objective = self.get_item(parent_objective_path)
+
+                obj_node = {
+                    "name": parent_objective.name,
+                    "slug": parent_objective.slug,
+                    "status": parent_objective.status.value,
+                    "type": "objective",
+                    "children": []
+                }
+
+                del_node = {
+                    "name": parent_deliverable.name,
+                    "slug": parent_deliverable.slug,
+                    "status": parent_deliverable.status.value,
+                    "type": "deliverable",
+                    "children": []
+                }
+                for action in parent_deliverable.actions:
+                    act_node = {
+                        "name": action.name,
+                        "slug": action.slug,
+                        "status": action.status.value,
+                        "type": "action"
+                    }
+                    del_node["children"].append(act_node)
+                obj_node["children"].append(del_node)
+                return [obj_node]
+
+            else:
+                return [] # No relevant item found at current path for deliverable view
+        elif objective_slugs:
+            target_objectives = [obj for obj in self.project.objectives if obj.slug in objective_slugs]
+        
         for objective in target_objectives:
             obj_node = {
                 "name": objective.name,

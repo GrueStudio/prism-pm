@@ -59,15 +59,15 @@ def test_save_project(storage_manager, temp_dir):
 
     # Add a phase
     phase = Phase(name="Phase 1", slug="phase-1")
-    project.phases.append(phase)
+    project.strategic_phases.append(phase)
 
     # Save
     storage_manager.save_project(project)
 
     # Load and verify
     loaded = storage_manager.load_project()
-    assert len(loaded.phases) == 1
-    assert loaded.phases[0].name == "Phase 1"
+    assert len(loaded.strategic_phases) == 1
+    assert loaded.strategic_phases[0].name == "Phase 1"
 
 
 def test_find_project_root_current_dir(storage_manager, temp_dir):
@@ -84,7 +84,7 @@ def test_find_project_root_parent_dir(temp_dir):
     (temp_dir / ".prism").mkdir()
     project_file = temp_dir / ".prism" / "project.json"
     project_file.write_text(
-        '{"name": "Test", "phases": [], "orphans": [], "navigation": {"current_path": null, "history": []}, "metadata": {}}'
+        '{"name": "Test", "strategic_phases": [], "strategic_milestones": [], "objectives": [], "orphans": [], "navigation": {"current_path": null, "history": []}, "metadata": {}}'
     )
 
     # Create subdirectory
@@ -126,21 +126,21 @@ def test_project_persistence(storage_manager, temp_dir):
     # Create project with data
     project = storage_manager.init_project("Test Project")
     phase = Phase(name="Phase 1", slug="phase-1", status=ItemStatus.IN_PROGRESS)
-    project.phases.append(phase)
+    project.strategic_phases.append(phase)
     storage_manager.save_project(project)
 
     # Load and verify
     loaded = storage_manager.load_project()
-    assert len(loaded.phases) == 1
-    assert loaded.phases[0].status == ItemStatus.IN_PROGRESS
+    assert len(loaded.strategic_phases) == 1
+    assert loaded.strategic_phases[0].status == ItemStatus.IN_PROGRESS
 
     # Modify and save again
-    loaded.phases[0].status = ItemStatus.COMPLETED
+    loaded.strategic_phases[0].status = ItemStatus.COMPLETED
     storage_manager.save_project(loaded)
 
     # Load and verify changes
     reloaded = storage_manager.load_project()
-    assert reloaded.phases[0].status == ItemStatus.COMPLETED
+    assert reloaded.strategic_phases[0].status == ItemStatus.COMPLETED
 
 
 def test_updated_at_timestamp(storage_manager):
