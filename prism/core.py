@@ -144,6 +144,118 @@ class PrismCore:
         self.project.strategic_milestones.remove(milestone)
         self.project.updated_at = datetime.now()
 
+    def _set_current_strategic_phase(self, phase_slug: Optional[str]) -> None:
+        """Sets the provided strategic phase as current, archiving the previous one."""
+        if self.project.current_strategic_phase_slug:
+            try:
+                previous_phase = self.get_strategic_phase(self.project.current_strategic_phase_slug)
+                previous_phase.status = ItemStatus.COMPLETED
+                previous_phase.completed_at = datetime.now()
+            except ValueError:
+                # Previous phase might have been deleted, ignore
+                pass
+
+        self.project.current_strategic_phase_slug = phase_slug
+        # When a new phase is set, the current milestone also ends
+        self._set_current_strategic_milestone(None) # Ends the current milestone
+        self.project.updated_at = datetime.now()
+
+    def _set_current_strategic_milestone(self, milestone_slug: Optional[str]) -> None:
+        """Sets the provided strategic milestone as current, archiving the previous one."""
+        if self.project.current_strategic_milestone_slug:
+            try:
+                previous_milestone = self.get_strategic_milestone(self.project.current_strategic_milestone_slug)
+                previous_milestone.status = ItemStatus.COMPLETED
+                previous_milestone.completed_at = datetime.now()
+            except ValueError:
+                # Previous milestone might have been deleted, ignore
+                pass
+        self.project.current_strategic_milestone_slug = milestone_slug
+        self.project.updated_at = datetime.now()
+
+    def add_strategic_phase(
+        self,
+        name: str,
+        description: Optional[str] = None,
+    ) -> Phase:
+        """Add a new strategic phase to the project and set it as current."""
+        slug = slugify(name)
+
+        if any(p.slug == slug for p in self.project.strategic_phases):
+            raise ValueError(f"Strategic Phase with slug '{slug}' already exists")
+
+        phase = Phase(
+            slug=slug,
+            name=name,
+            description=description,
+            status=ItemStatus.PENDING,
+        )
+        self.project.strategic_phases.append(phase)
+        self._set_current_strategic_phase(slug) # Set this new phase as current and archive previous
+        return phase
+
+    def get_strategic_phase(self, slug: str) -> Phase:
+        """Get a strategic phase by its slug."""
+        for phase in self.project.strategic_phases:
+            if phase.slug == slug:
+                return phase
+        raise ValueError(f"Strategic Phase with slug '{slug}' not found.")
+
+    def update_strategic_phase(
+        self, slug: str, name: Optional[str] = None, description: Optional[str] = None
+    ) -> Phase:
+        """Update a strategic phase's properties."""
+        phase = self.get_strategic_phase(slug)
+        if name:
+            new_slug = slugify(name)
+            if new_slug != slug and any(
+                p.slug == new_slug for p in self.project.strategic_phases
+            ):
+                raise ValueError(f"Strategic Phase with slug '{new_slug}' already exists.")
+            phase.name = name
+            phase.slug = new_slug
+        if description is not None:
+            phase.description = description
+        phase.updated_at = datetime.now()
+        self.project.updated_at = datetime.now()
+        return phase
+
+    def delete_strategic_phase(self, slug: str) -> None:
+        """Delete a strategic phase."""
+        phase = self.get_strategic_phase(slug)
+        # TODO: Add logic to check if any milestones are linked to this phase before deleting
+        self.project.strategic_phases.remove(phase)
+        self.project.updated_at = datetime.now()
+
+    def add_strategic_milestone(
+        self,
+        name: str,
+        description: Optional[str] = None,
+        linked_strategic_phase_slug: Optional[str] = None,
+    ) -> Milestone:
+        """Add a new strategic milestone to the project and set it as current."""
+        slug = slugify(name)
+
+        if any(m.slug == slug for m in self.project.strategic_milestones):
+            raise ValueError(f"Strategic Milestone with slug '{slug}' already exists")
+
+        if linked_strategic_phase_slug:
+            # Ensure the linked phase exists
+            self.get_strategic_phase(linked_strategic_phase_slug)
+        elif self.project.current_strategic_phase_slug:
+            linked_strategic_phase_slug = self.project.current_strategic_phase_slug
+
+        milestone = Milestone(
+            slug=slug,
+            name=name,
+            description=description,
+            status=ItemStatus.PENDING,
+            linked_strategic_phase_slug=linked_strategic_phase_slug,
+        )
+        self.project.strategic_milestones.append(milestone)
+        self._set_current_strategic_milestone(slug) # Set this new milestone as current and archive previous
+        return milestone
+
     # ============================================================================
     # EXECUTION HIERARCHY CREATE OPERATIONS (Objective, Deliverable, Action)
     # ============================================================================
@@ -559,8 +671,42 @@ class PrismCore:
         Get status summary with completion statistics for the execution hierarchy.
 
         Returns:
-            Dictionary with status counts and percentages
+            Dictionary with status counts and percentages, plus current strategic phase and milestone info.
         """
+        summary = {}
+
+        # Add current strategic phase and milestone information
+        current_phase_slug = self.project.current_strategic_phase_slug
+        current_milestone_slug = self.project.current_strategic_milestone_slug
+
+        current_phase_info = {"name": None, "description": None, "status": None}
+        if current_phase_slug:
+            try:
+                phase = self.get_strategic_phase(current_phase_slug)
+                current_phase_info = {
+                    "name": phase.name,
+                    "description": phase.description,
+                    "status": phase.status.value,
+                }
+            except ValueError:
+                pass # Phase not found, already archived or deleted
+
+        current_milestone_info = {"name": None, "description": None, "status": None}
+        if current_milestone_slug:
+            try:
+                milestone = self.get_strategic_milestone(current_milestone_slug)
+                current_milestone_info = {
+                    "name": milestone.name,
+                    "description": milestone.description,
+                    "status": milestone.status.value,
+                }
+            except ValueError:
+                pass # Milestone not found, already archived or deleted
+        
+        summary["current_phase"] = current_phase_info
+        summary["current_milestone"] = current_milestone_info
+
+
         if path:
             item = self.get_item(path)
             children = []
@@ -587,16 +733,17 @@ class PrismCore:
         total = len(children)
 
         if total == 0:
-            return {
+            summary.update({
                 "total": 0,
                 "pending": 0,
                 "in_progress": 0,
                 "completed": 0,
                 "blocked": 0,
                 "completion_percentage": 0.0,
-            }
+            })
+            return summary
 
-        return {
+        summary.update({
             "total": total,
             "pending": status_counts[ItemStatus.PENDING],
             "in_progress": status_counts[ItemStatus.IN_PROGRESS],
@@ -604,7 +751,45 @@ class PrismCore:
             "blocked": status_counts[ItemStatus.BLOCKED],
             "completion_percentage": (status_counts[ItemStatus.COMPLETED] / total)
             * 100,
-        }
+        })
+        return summary
+
+    def get_execution_hierarchy_tree(self) -> List[dict]:
+        """
+        Generates a hierarchical tree structure of objectives, deliverables, and actions.
+
+        Returns:
+            A list of dictionaries, each representing an objective with its nested
+            deliverables and actions.
+        """
+        tree = []
+        for objective in self.project.objectives:
+            obj_node = {
+                "name": objective.name,
+                "slug": objective.slug,
+                "status": objective.status.value,
+                "type": "objective",
+                "children": []
+            }
+            for deliverable in objective.deliverables:
+                del_node = {
+                    "name": deliverable.name,
+                    "slug": deliverable.slug,
+                    "status": deliverable.status.value,
+                    "type": "deliverable",
+                    "children": []
+                }
+                for action in deliverable.actions:
+                    act_node = {
+                        "name": action.name,
+                        "slug": action.slug,
+                        "status": action.status.value,
+                        "type": "action"
+                    }
+                    del_node["children"].append(act_node)
+                obj_node["children"].append(del_node)
+            tree.append(obj_node)
+        return tree
 
     def get_all_incomplete(
         self, item_type: Optional[str] = None

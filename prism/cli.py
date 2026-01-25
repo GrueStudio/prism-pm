@@ -301,11 +301,9 @@ def set_current_strategic(
 
     try:
         if phase:
-            core.get_strategic_phase(phase) # Validate existence
-            core.project.current_strategic_phase_slug = phase
+            core._set_current_strategic_phase(phase)
         if milestone:
-            core.get_strategic_milestone(milestone) # Validate existence
-            core.project.current_strategic_milestone_slug = milestone
+            core._set_current_strategic_milestone(milestone)
         
         save_project(storage, core)
         click.echo("Current strategic alignment updated.")
@@ -830,7 +828,7 @@ def unblock(ctx: click.Context, target_path: Optional[str]) -> None:
 @click.option("-p", "--path", "target_path", help="Path to show status for")
 @click.pass_context
 def status(ctx: click.Context, target_path: Optional[str]) -> None:
-    """Show status overview with completion statistics."""
+    """Show status overview with completion statistics, current strategic context, and execution hierarchy."""
     storage, core = load_project_and_core()
 
     try:
@@ -844,6 +842,39 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
         click.echo(f"  Blocked: {summary['blocked']}")
         click.echo(f"  Completion: {summary['completion_percentage']:.1f}%")
 
+        # Current Strategic Phase
+        click.echo("\nStrategic Phase (Historical Record):")
+        phase_info = summary["current_phase"]
+        if phase_info["name"]:
+            click.echo(f"  Name: {phase_info['name']}")
+            click.echo(f"  Status: {phase_info['status']}")
+            if phase_info["description"]:
+                click.echo(f"  Description: {phase_info['description']}")
+        else:
+            click.echo("  No strategic phase currently active.")
+
+        # Current Strategic Milestone
+        click.echo("\nStrategic Milestone (Historical Record):")
+        milestone_info = summary["current_milestone"]
+        if milestone_info["name"]:
+            click.echo(f"  Name: {milestone_info['name']}")
+            click.echo(f"  Status: {milestone_info['status']}")
+            if milestone_info["description"]:
+                click.echo(f"  Description: {milestone_info['description']}")
+        else:
+            click.echo("  No strategic milestone currently active.")
+        
+        click.echo("\nStrategic phases and milestones are retrospective markers for completed work, not future planning.")
+
+        # Execution Hierarchy Tree
+        click.echo("\nExecution Hierarchy Tree:")
+        execution_tree = core.get_execution_hierarchy_tree()
+        if execution_tree:
+            for node in execution_tree:
+                _print_tree_node(node)
+        else:
+            click.echo("  No objectives defined yet.")
+
     except ValueError as e:
         click.echo(f"Error: {e}")
         raise click.Abort()
@@ -852,6 +883,23 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
 # ============================================================================
 # SEARCH COMMANDS
 # ============================================================================
+
+
+def _print_tree_node(node: dict, indent_level: int = 0):
+    """Helper to print a single node of the execution hierarchy tree."""
+    indent = "  " * indent_level
+    status_symbol = {
+        ItemStatus.PENDING.value: "○",
+        ItemStatus.IN_PROGRESS.value: "◐",
+        ItemStatus.COMPLETED.value: "●",
+        ItemStatus.BLOCKED.value: "✕",
+    }.get(node["status"], "?") # Use .get with default for safety
+
+    click.echo(f"{indent}{status_symbol} {node['name']} ({node['type']})")
+    if node.get("children"):
+        for child in node["children"]:
+            _print_tree_node(child, indent_level + 1)
+
 
 
 @cli.command()
