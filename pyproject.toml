@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "prism"
-version = "0.1.0"
+version = "1.0.0"
 description = "A hierarchical task management system for software development projects"
 readme = "README.md"
 license = { text = "GPL-3.0" }
