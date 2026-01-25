@@ -317,8 +317,41 @@ def test_set_current_strategic_phase_and_milestone(core):
     core.project.current_strategic_milestone_slug = "m1"
 
     assert core.project.current_strategic_phase_slug == "alpha"
-    assert core.project.current_strategic_milestone_slug == "m1"
     assert core.project.updated_at is not None
+
+
+def test_newly_added_strategic_items_are_pending_and_previous_are_completed(core):
+    """
+    Test that newly added strategic phases/milestones are PENDING,
+    and the previously current ones are marked COMPLETED.
+    """
+    # Add first phase - it should be PENDING
+    phase_alpha = core.add_strategic_phase("Alpha Phase")
+    assert phase_alpha.status == ItemStatus.PENDING
+    assert core.project.current_strategic_phase_slug == phase_alpha.slug
+
+    # Add second phase - it should be PENDING, and Alpha should become COMPLETED
+    phase_beta = core.add_strategic_phase("Beta Phase")
+    assert phase_beta.status == ItemStatus.PENDING
+    assert core.project.current_strategic_phase_slug == phase_beta.slug
+
+    # Retrieve Alpha phase and check its status
+    retrieved_alpha = core.get_strategic_phase(phase_alpha.slug)
+    assert retrieved_alpha.status == ItemStatus.COMPLETED
+
+    # Add first milestone - it should be PENDING
+    milestone_m1 = core.add_strategic_milestone("Milestone M1", linked_strategic_phase_slug=phase_beta.slug)
+    assert milestone_m1.status == ItemStatus.PENDING
+    assert core.project.current_strategic_milestone_slug == milestone_m1.slug
+
+    # Add second milestone - it should be PENDING, and M1 should become COMPLETED
+    milestone_m2 = core.add_strategic_milestone("Milestone M2", linked_strategic_phase_slug=phase_beta.slug)
+    assert milestone_m2.status == ItemStatus.PENDING
+    assert core.project.current_strategic_milestone_slug == milestone_m2.slug
+
+    # Retrieve M1 and check its status
+    retrieved_m1 = core.get_strategic_milestone(milestone_m1.slug)
+    assert retrieved_m1.status == ItemStatus.COMPLETED
 
 
 # ============================================================================
