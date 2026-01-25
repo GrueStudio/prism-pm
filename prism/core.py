@@ -151,6 +151,23 @@ class PrismCore:
                 previous_phase = self.get_strategic_phase(self.project.current_strategic_phase_slug)
                 previous_phase.status = ItemStatus.COMPLETED
                 previous_phase.completed_at = datetime.now()
+
+                # Collect slugs of milestones linked to this phase that are now being completed
+                completed_milestone_slugs_for_phase = []
+                for milestone in self.project.strategic_milestones:
+                    if milestone.linked_strategic_phase_slug == previous_phase.slug and \
+                       milestone.status != ItemStatus.COMPLETED: # Only complete if not already
+                        milestone.status = ItemStatus.COMPLETED
+                        milestone.completed_at = datetime.now()
+                        # Capture objectives linked to this milestone
+                        milestone.completed_objectives_slugs = [
+                            obj.slug for obj in self.project.objectives
+                            if obj.linked_strategic_milestone_slug == milestone.slug
+                        ]
+                        completed_milestone_slugs_for_phase.append(milestone.slug)
+                
+                previous_phase.completed_milestones_slugs = completed_milestone_slugs_for_phase
+
             except ValueError:
                 # Previous phase might have been deleted, ignore
                 pass
@@ -706,6 +723,33 @@ class PrismCore:
         summary["current_phase"] = current_phase_info
         summary["current_milestone"] = current_milestone_info
 
+        # Add archived strategic phases and milestones
+        archived_phases = []
+        for phase in self.project.strategic_phases:
+            if phase.status == ItemStatus.COMPLETED:
+                archived_phases.append({
+                    "name": phase.name,
+                    "description": phase.description,
+                    "status": phase.status.value,
+                    "completed_at": phase.completed_at.isoformat() if phase.completed_at else None,
+                    "completed_milestones_slugs": phase.completed_milestones_slugs,
+                    "slug": phase.slug,
+                })
+        summary["archived_phases"] = archived_phases
+
+        archived_milestones = []
+        for milestone in self.project.strategic_milestones:
+            if milestone.status == ItemStatus.COMPLETED:
+                archived_milestones.append({
+                    "name": milestone.name,
+                    "description": milestone.description,
+                    "status": milestone.status.value,
+                    "completed_at": milestone.completed_at.isoformat() if milestone.completed_at else None,
+                    "completed_objectives_slugs": milestone.completed_objectives_slugs,
+                    "slug": milestone.slug,
+                })
+        summary["archived_milestones"] = archived_milestones
+
 
         if path:
             item = self.get_item(path)
@@ -754,16 +798,21 @@ class PrismCore:
         })
         return summary
 
-    def get_execution_hierarchy_tree(self) -> List[dict]:
+    def get_execution_hierarchy_tree(self, objective_slugs: Optional[List[str]] = None) -> List[dict]:
         """
         Generates a hierarchical tree structure of objectives, deliverables, and actions.
+        If objective_slugs is provided, generates the tree only for those objectives.
 
         Returns:
             A list of dictionaries, each representing an objective with its nested
             deliverables and actions.
         """
         tree = []
-        for objective in self.project.objectives:
+        target_objectives = self.project.objectives
+        if objective_slugs:
+            target_objectives = [obj for obj in self.project.objectives if obj.slug in objective_slugs]
+
+        for objective in target_objectives:
             obj_node = {
                 "name": objective.name,
                 "slug": objective.slug,

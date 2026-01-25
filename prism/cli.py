@@ -843,7 +843,7 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
         click.echo(f"  Completion: {summary['completion_percentage']:.1f}%")
 
         # Current Strategic Phase
-        click.echo("\nStrategic Phase (Historical Record):")
+        click.echo("\nCurrent Strategic Phase:")
         phase_info = summary["current_phase"]
         if phase_info["name"]:
             click.echo(f"  Name: {phase_info['name']}")
@@ -854,7 +854,7 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
             click.echo("  No strategic phase currently active.")
 
         # Current Strategic Milestone
-        click.echo("\nStrategic Milestone (Historical Record):")
+        click.echo("\nCurrent Strategic Milestone:")
         milestone_info = summary["current_milestone"]
         if milestone_info["name"]:
             click.echo(f"  Name: {milestone_info['name']}")
@@ -864,10 +864,8 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
         else:
             click.echo("  No strategic milestone currently active.")
         
-        click.echo("\nStrategic phases and milestones are retrospective markers for completed work, not future planning.")
-
-        # Execution Hierarchy Tree
-        click.echo("\nExecution Hierarchy Tree:")
+        # Execution Hierarchy Tree (Current)
+        click.echo("\nExecution Hierarchy Tree (Current):")
         execution_tree = core.get_execution_hierarchy_tree()
         if execution_tree:
             for node in execution_tree:
@@ -875,10 +873,57 @@ def status(ctx: click.Context, target_path: Optional[str]) -> None:
         else:
             click.echo("  No objectives defined yet.")
 
+        # Archived Phases
+        if summary["archived_phases"]:
+            click.echo("\nArchived Phases:")
+            for phase in summary["archived_phases"]:
+                click.echo(f"  - {phase['name']} (Completed on {phase['completed_at']}):")
+                if phase["description"]:
+                    click.echo(f"    Description: {phase['description']}")
+                
+                if phase["completed_milestones_slugs"]:
+                    click.echo("    Completed Milestones:")
+                    for milestone_slug in phase["completed_milestones_slugs"]:
+                        # Find the actual milestone object to get its objectives
+                        milestone_obj = next((m for m in core.project.strategic_milestones if m.slug == milestone_slug), None)
+                        if milestone_obj and milestone_obj.completed_objectives_slugs:
+                            click.echo(f"      - {milestone_obj.name} (Objectives):")
+                            milestone_objectives_tree = core.get_execution_hierarchy_tree(milestone_obj.completed_objectives_slugs)
+                            for node in milestone_objectives_tree:
+                                _print_tree_node(node, indent_level=4)
+                        elif milestone_obj:
+                             click.echo(f"      - {milestone_obj.name}: No objectives recorded at completion.")
+                else:
+                    click.echo("    No milestones completed under this phase.")
+
+        # Archived Milestones (without a linked phase, or if the phase itself isn't explicitly archived yet)
+        if summary["archived_milestones"]:
+            click.echo("\nArchived Milestones:")
+            for milestone in summary["archived_milestones"]:
+                # Only display if it's not already displayed as part of an archived phase
+                is_part_of_archived_phase = False
+                for archived_phase in summary["archived_phases"]:
+                    if milestone["slug"] in archived_phase["completed_milestones_slugs"]:
+                        is_part_of_archived_phase = True
+                        break
+                
+                if not is_part_of_archived_phase:
+                    click.echo(f"  - {milestone['name']} (Completed on {milestone['completed_at']}):")
+                    if milestone["description"]:
+                        click.echo(f"    Description: {milestone['description']}")
+                    
+                    if milestone["completed_objectives_slugs"]:
+                        click.echo("    Completed Objectives:")
+                        milestone_objectives_tree = core.get_execution_hierarchy_tree(milestone["completed_objectives_slugs"])
+                        for node in milestone_objectives_tree:
+                            _print_tree_node(node, indent_level=3)
+                    else:
+                        click.echo("    No objectives completed under this milestone.")
+
+
     except ValueError as e:
         click.echo(f"Error: {e}")
         raise click.Abort()
-
 
 # ============================================================================
 # SEARCH COMMANDS

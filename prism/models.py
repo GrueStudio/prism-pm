@@ -76,6 +76,7 @@ class Milestone(BaseModel):
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
     completed_at: Optional[datetime] = None
+    completed_objectives_slugs: List[str] = Field(default_factory=list)
 
 
 
@@ -89,17 +90,15 @@ class Phase(BaseModel):
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
     completed_at: Optional[datetime] = None
+    completed_objectives_slugs: List[str] = Field(default_factory=list)
+    completed_milestones_slugs: List[str] = Field(default_factory=list)
 
 
-# class Orphan(BaseModel):
-#     """Unparented task idea in the orphanage."""
-
-#     slug: str
-#     name: str
-#     description: Optional[str] = None
-#     created_at: datetime = Field(default_factory=datetime.now)
-#     updated_at: datetime = Field(default_factory=datetime.now)
-
+class Orphan(Deliverable): # Orphan now inherits from Deliverable
+    """Unparented deliverable idea in the orphanage."""
+    # Orphans are essentially deliverables without an assigned objective
+    # and are always pending until fostered.
+    # It inherits all fields from Deliverable, including 'actions', 'status', 'blocked_reason'.
 
 class NavigationState(BaseModel):
     """Current navigation state and history."""
@@ -120,7 +119,7 @@ class PrismProject(BaseModel):
     project_status: ItemStatus = ItemStatus.PENDING
     current_strategic_phase_slug: Optional[str] = None
     current_strategic_milestone_slug: Optional[str] = None
-    # orphans: List[Orphan] = Field(default_factory=list) # Temporarily commented out
+    orphans: List[Deliverable] = Field(default_factory=list) # Re-enabled and typed as List[Deliverable]
     navigation: NavigationState = Field(default_factory=NavigationState)
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
