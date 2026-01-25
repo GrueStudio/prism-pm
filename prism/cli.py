@@ -103,313 +103,187 @@ def info(ctx: click.Context) -> None:
 
 
 @cli.group()
-def project() -> None:
-    """Manage project-level strategic phases and milestones."""
+def strat() -> None:
+    """Manage project's strategic phases, milestones, and objectives."""
     pass
 
-
-@project.command("add-strategic-phase")
-@click.option("--name", "-n", required=True, help="Name of the strategic phase")
-@click.option("--description", "-d", help="Strategic phase description")
+@strat.command("new")
+@click.option("--milestone", "-m", is_flag=True, help="Create a new strategic milestone.")
+@click.option("--phase", "-p", is_flag=True, help="Create a new strategic phase.")
+@click.option("--name", "-n", required=True, help="Name of the new strategic item.")
+@click.option("--description", "-d", help="Description of the new strategic item.")
 @click.pass_context
-def add_strategic_phase(
-    ctx: click.Context, name: str, description: Optional[str]
-) -> None:
-    """Add a new strategic phase to the project."""
-    storage, core = load_project_and_core()
-
-    try:
-        phase = core.add_strategic_phase(name, description)
-        save_project(storage, core)
-        click.echo(f"Added strategic phase: {phase.slug}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("get-strategic-phase")
-@click.argument("slug")
-@click.pass_context
-def get_strategic_phase(ctx: click.Context, slug: str) -> None:
-    """Show details of a strategic phase."""
-    storage, core = load_project_and_core()
-
-    try:
-        phase = core.get_strategic_phase(slug)
-        click.echo(f"\nStrategic Phase: {phase.name}")
-        click.echo(f"Slug: {phase.slug}")
-        if phase.description:
-            click.echo(f"Description: {phase.description}")
-        click.echo(f"Status: {phase.status.value}")
-        click.echo(f"Created: {phase.created_at}")
-        click.echo(f"Updated: {phase.updated_at}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("update-strategic-phase")
-@click.argument("slug")
-@click.option("--name", "-n", help="New name for the strategic phase")
-@click.option("--description", "-d", help="New description for the strategic phase")
-@click.pass_context
-def update_strategic_phase(
+def strat_new(
     ctx: click.Context,
-    slug: str,
-    name: Optional[str],
-    description: Optional[str],
-) -> None:
-    """Update a strategic phase."""
-    storage, core = load_project_and_core()
-
-    try:
-        phase = core.update_strategic_phase(slug, name, description)
-        save_project(storage, core)
-        click.echo(f"Updated strategic phase: {phase.slug}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("del-strategic-phase")
-@click.argument("slug")
-@click.option("-f", "--force", is_flag=True, help="Delete without confirmation")
-@click.pass_context
-def del_strategic_phase(ctx: click.Context, slug: str, force: bool) -> None:
-    """Delete a strategic phase."""
-    storage, core = load_project_and_core()
-
-    try:
-        phase = core.get_strategic_phase(slug) # Get to confirm existence
-        if not force:
-            if not click.confirm(f"Delete strategic phase '{phase.name}'?"):
-                click.echo("Cancelled")
-                return
-        # TODO: Add logic to check if any milestones are linked to this phase before deleting
-        core.delete_strategic_phase(slug)
-        save_project(storage, core)
-        click.echo(f"Deleted strategic phase: {phase.name}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("add-strategic-milestone")
-@click.option("--name", "-n", required=True, help="Name of the strategic milestone")
-@click.option("--description", "-d", help="Strategic milestone description")
-@click.option(
-    "--link-to-phase",
-    help="Slug of the strategic phase to link this milestone to (default: current strategic phase)",
-)
-@click.pass_context
-def add_strategic_milestone(
-    ctx: click.Context,
+    milestone: bool,
+    phase: bool,
     name: str,
     description: Optional[str],
-    link_to_phase: Optional[str],
 ) -> None:
-    """Add a new strategic milestone to the project."""
+    """Create a new strategic phase or milestone, managing existing active items."""
     storage, core = load_project_and_core()
 
-    try:
-        milestone = core.add_strategic_milestone(name, description, link_to_phase)
-        save_project(storage, core)
-        click.echo(f"Added strategic milestone: {milestone.slug}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
+    if (milestone and phase) or (not milestone and not phase):
+        click.echo("Error: Please specify either --milestone or --phase, but not both.")
         raise click.Abort()
-
-
-@project.command("get-strategic-milestone")
-@click.argument("slug")
-@click.pass_context
-def get_strategic_milestone(ctx: click.Context, slug: str) -> None:
-    """Show details of a strategic milestone."""
-    storage, core = load_project_and_core()
-
-    try:
-        milestone = core.get_strategic_milestone(slug)
-        click.echo(f"\nStrategic Milestone: {milestone.name}")
-        click.echo(f"Slug: {milestone.slug}")
-        if milestone.description:
-            click.echo(f"Description: {milestone.description}")
-        click.echo(f"Status: {milestone.status.value}")
-        if milestone.linked_strategic_phase_slug:
-            click.echo(f"Linked to Phase: {milestone.linked_strategic_phase_slug}")
-        click.echo(f"Created: {milestone.created_at}")
-        click.echo(f"Updated: {milestone.updated_at}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("update-strategic-milestone")
-@click.argument("slug")
-@click.option("--name", "-n", help="New name for the strategic milestone")
-@click.option("--description", "-d", help="New description for the strategic milestone")
-@click.pass_context
-def update_strategic_milestone(
-    ctx: click.Context,
-    slug: str,
-    name: Optional[str],
-    description: Optional[str],
-) -> None:
-    """Update a strategic milestone."""
-    storage, core = load_project_and_core()
-
-    try:
-        milestone = core.update_strategic_milestone(slug, name, description)
-        save_project(storage, core)
-        click.echo(f"Updated strategic milestone: {milestone.slug}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("complete-strategic-phase")
-@click.argument("slug")
-@click.pass_context
-def complete_strategic_phase(ctx: click.Context, slug: str) -> None:
-    """Mark a strategic phase as completed."""
-    storage, core = load_project_and_core()
-
-    try:
-        phase = core.complete_strategic_phase(slug)
-        save_project(storage, core)
-        click.echo(f"Completed strategic phase: {phase.slug}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("complete-strategic-milestone")
-@click.argument("slug")
-@click.pass_context
-def complete_strategic_milestone(ctx: click.Context, slug: str) -> None:
-    """Mark a strategic milestone as completed."""
-    storage, core = load_project_and_core()
-
-    try:
-        milestone = core.complete_strategic_milestone(slug)
-        save_project(storage, core)
-        click.echo(f"Completed strategic milestone: {milestone.slug}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("uncomplete-strategic-phase")
-@click.argument("slug")
-@click.pass_context
-def uncomplete_strategic_phase(ctx: click.Context, slug: str) -> None:
-    """Unmark a strategic phase as completed (set to pending)."""
-    storage, core = load_project_and_core()
-
-    try:
-        phase = core.update_strategic_phase(slug, status=ItemStatus.PENDING)
-        save_project(storage, core)
-        click.echo(f"Strategic phase '{phase.slug}' set to pending.")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("uncomplete-strategic-milestone")
-@click.argument("slug")
-@click.pass_context
-def uncomplete_strategic_milestone(ctx: click.Context, slug: str) -> None:
-    """Unmark a strategic milestone as completed (set to pending)."""
-    storage, core = load_project_and_core()
-
-    try:
-        milestone = core.update_strategic_milestone(slug, status=ItemStatus.PENDING)
-        save_project(storage, core)
-        click.echo(f"Strategic milestone '{milestone.slug}' set to pending.")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("del-strategic-milestone")
-@click.argument("slug")
-@click.option("-f", "--force", is_flag=True, help="Delete without confirmation")
-@click.pass_context
-def del_strategic_milestone(ctx: click.Context, slug: str, force: bool) -> None:
-    """Delete a strategic milestone."""
-    storage, core = load_project_and_core()
-
-    try:
-        milestone = core.get_strategic_milestone(slug) # Get to confirm existence
-        if not force:
-            if not click.confirm(f"Delete strategic milestone '{milestone.name}'?"):
-                click.echo("Cancelled")
-                return
-        # TODO: Add logic to check if any objectives are linked before deleting
-        core.delete_strategic_milestone(slug)
-        save_project(storage, core)
-        click.echo(f"Deleted strategic milestone: {milestone.name}")
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
-
-
-@project.command("set-current-strategic")
-@click.option("--phase", help="Slug of the strategic phase to set as current")
-@click.option("--milestone", help="Slug of the strategic milestone to set as current")
-@click.pass_context
-def set_current_strategic(
-    ctx: click.Context, phase: Optional[str], milestone: Optional[str]
-) -> None:
-    """Set the current strategic phase and/or milestone for the project."""
-    storage, core = load_project_and_core()
 
     try:
         if phase:
-            core._set_current_strategic_phase(phase)
-        if milestone:
-            core._set_current_strategic_milestone(milestone)
+            new_item = core.add_strategic_phase_with_completion(name, description)
+            item_type_str = "phase"
+        else: # milestone
+            new_item = core.add_strategic_milestone_with_completion(name, description)
+            item_type_str = "milestone"
         
         save_project(storage, core)
-        click.echo("Current strategic alignment updated.")
-        click.echo(f"  Current Phase: {core.project.current_strategic_phase_slug or 'None'}")
-        click.echo(f"  Current Milestone: {core.project.current_strategic_milestone_slug or 'None'}")
     except ValueError as e:
         click.echo(f"Error: {e}")
         raise click.Abort()
 
 
-@project.command("show-strategy")
+@strat.command("edit")
+@click.argument("slug")
+@click.option("--milestone", "-m", is_flag=True, help="Edit a strategic milestone.")
+@click.option("--phase", "-p", is_flag=True, help="Edit a strategic phase.")
+@click.option("--name", "-n", help="New name for the strategic item.")
+@click.option("--description", "-d", help="New description for the strategic item.")
 @click.pass_context
-def show_strategy(ctx: click.Context) -> None:
-    """Show current project's strategic phases and milestones."""
+def strat_edit(
+    ctx: click.Context,
+    slug: str,
+    milestone: bool,
+    phase: bool,
+    name: Optional[str],
+    description: Optional[str],
+) -> None:
+    """Edit an existing strategic phase or milestone."""
     storage, core = load_project_and_core()
 
-    project = core.project
+    if (milestone and phase) or (not milestone and not phase):
+        click.echo("Error: Please specify either --milestone or --phase, but not both.")
+        raise click.Abort()
 
-    click.echo(f"\nProject: {project.name}")
-    if project.description:
-        click.echo(f"Description: {project.description}")
+    try:
+        if phase:
+            item = core.update_strategic_phase(slug, name, description)
+            item_type_str = "phase"
+        else: # milestone
+            item = core.update_strategic_milestone(slug, name, description)
+            item_type_str = "milestone"
+        
+        save_project(storage, core)
+        click.echo(f"Updated strategic {item_type_str}: {item.slug}")
 
-    click.echo("\nStrategic Phases:")
-    if not project.strategic_phases:
-        click.echo("  No strategic phases defined.")
-    for phase in project.strategic_phases:
-        current_marker = " (Current)" if project.current_strategic_phase_slug == phase.slug else ""
-        click.echo(f"  - {phase.slug}: {phase.name}{current_marker}")
-        if phase.description:
-            click.echo(f"    Description: {phase.description}")
-        click.echo(f"    Status: {phase.status.value}")
+    except ValueError as e:
+        click.echo(f"Error: {e}")
+        raise click.Abort()
 
-    click.echo("\nStrategic Milestones:")
-    if not project.strategic_milestones:
-        click.echo("  No strategic milestones defined.")
-    for milestone in project.strategic_milestones:
-        current_marker = " (Current)" if project.current_strategic_milestone_slug == milestone.slug else ""
-        linked_phase = f" (Linked to: {milestone.linked_strategic_phase_slug})" if milestone.linked_strategic_phase_slug else ""
-        click.echo(f"  - {milestone.slug}: {milestone.name}{current_marker}{linked_phase}")
-        if milestone.description:
-            click.echo(f"    Description: {milestone.description}")
-        click.echo(f"    Status: {milestone.status.value}")
+
+@strat.command("archive")
+@click.pass_context
+def strat_archive(ctx: click.Context) -> None:
+    """Show archived strategic phases and milestones with their execution hierarchies."""
+    storage, core = load_project_and_core()
+
+    try:
+        summary = core.get_status_summary()
+
+        # Archived Phases
+        if summary["archived_phases"]:
+            click.echo("\nArchived Phases:")
+            for phase in summary["archived_phases"]:
+                click.echo(f"  - {phase['name']} (Completed on {phase['completed_at']}):")
+                if phase["description"]:
+                    click.echo(f"    Description: {phase['description']}")
+                
+                if phase["completed_milestones_slugs"]:
+                    click.echo("    Completed Milestones:")
+                    for milestone_slug in phase["completed_milestones_slugs"]:
+                        # Find the actual milestone object to get its objectives
+                        milestone_obj = next((m for m in core.project.strategic_milestones if m.slug == milestone_slug), None)
+                        if milestone_obj and milestone_obj.completed_objectives_slugs:
+                            click.echo(f"      - {milestone_obj.name} (Objectives):")
+                            milestone_objectives_tree = core.get_execution_hierarchy_tree(milestone_obj.completed_objectives_slugs)
+                            for node in milestone_objectives_tree:
+                                _print_tree_node(node, indent_level=4)
+                        elif milestone_obj:
+                             click.echo(f"      - {milestone_obj.name}: No objectives recorded at completion.")
+                else:
+                    click.echo("    No milestones completed under this phase.")
+
+        # Archived Milestones (without a linked phase, or if the phase itself isn't explicitly archived yet)
+        if summary["archived_milestones"]:
+            click.echo("\nArchived Milestones:")
+            for milestone in summary["archived_milestones"]:
+                # Only display if it's not already displayed as part of an archived phase
+                is_part_of_archived_phase = False
+                for archived_phase in summary["archived_phases"]:
+                    if milestone["slug"] in archived_phase["completed_milestones_slugs"]:
+                        is_part_of_archived_phase = True
+                        break
+                
+                if not is_part_of_archived_phase:
+                    click.echo(f"  - {milestone['name']} (Completed on {milestone['completed_at']}):")
+                    if milestone["description"]:
+                        click.echo(f"    Description: {milestone['description']}")
+                    
+                    if milestone["completed_objectives_slugs"]:
+                        click.echo("    Completed Objectives:")
+                        milestone_objectives_tree = core.get_execution_hierarchy_tree(milestone["completed_objectives_slugs"])
+                        for node in milestone_objectives_tree:
+                            _print_tree_node(node, indent_level=3)
+                    else:
+                        click.echo("    No objectives completed under this milestone.")
+        
+        if not summary["archived_phases"] and not summary["archived_milestones"]:
+            click.echo("No archived strategic phases or milestones found.")
+
+
+    except ValueError as e:
+        click.echo(f"Error: {e}")
+        raise click.Abort()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 # ============================================================================
@@ -976,69 +850,7 @@ def status(ctx: click.Context, target_path: Optional[str], current_objective_fla
         click.echo(f"Error: {e}")
         raise click.Abort()
 
-@cli.command("strategic-archive")
-@click.pass_context
-def strategic_archive(ctx: click.Context) -> None:
-    """Show archived strategic phases and milestones with their execution hierarchies."""
-    storage, core = load_project_and_core()
 
-    try:
-        summary = core.get_status_summary() # Call get_status_summary without path, as it's for the whole project
-
-        # Archived Phases
-        if summary["archived_phases"]:
-            click.echo("\nArchived Phases:")
-            for phase in summary["archived_phases"]:
-                click.echo(f"  - {phase['name']} (Completed on {phase['completed_at']}):")
-                if phase["description"]:
-                    click.echo(f"    Description: {phase['description']}")
-                
-                if phase["completed_milestones_slugs"]:
-                    click.echo("    Completed Milestones:")
-                    for milestone_slug in phase["completed_milestones_slugs"]:
-                        # Find the actual milestone object to get its objectives
-                        milestone_obj = next((m for m in core.project.strategic_milestones if m.slug == milestone_slug), None)
-                        if milestone_obj and milestone_obj.completed_objectives_slugs:
-                            click.echo(f"      - {milestone_obj.name} (Objectives):")
-                            milestone_objectives_tree = core.get_execution_hierarchy_tree(milestone_obj.completed_objectives_slugs)
-                            for node in milestone_objectives_tree:
-                                _print_tree_node(node, indent_level=4)
-                        elif milestone_obj:
-                             click.echo(f"      - {milestone_obj.name}: No objectives recorded at completion.")
-                else:
-                    click.echo("    No milestones completed under this phase.")
-
-        # Archived Milestones (without a linked phase, or if the phase itself isn't explicitly archived yet)
-        if summary["archived_milestones"]:
-            click.echo("\nArchived Milestones:")
-            for milestone in summary["archived_milestones"]:
-                # Only display if it's not already displayed as part of an archived phase
-                is_part_of_archived_phase = False
-                for archived_phase in summary["archived_phases"]:
-                    if milestone["slug"] in archived_phase["completed_milestones_slugs"]:
-                        is_part_of_archived_phase = True
-                        break
-                
-                if not is_part_of_archived_phase:
-                    click.echo(f"  - {milestone['name']} (Completed on {milestone['completed_at']}):")
-                    if milestone["description"]:
-                        click.echo(f"    Description: {milestone['description']}")
-                    
-                    if milestone["completed_objectives_slugs"]:
-                        click.echo("    Completed Objectives:")
-                        milestone_objectives_tree = core.get_execution_hierarchy_tree(milestone["completed_objectives_slugs"])
-                        for node in milestone_objectives_tree:
-                            _print_tree_node(node, indent_level=3)
-                    else:
-                        click.echo("    No objectives completed under this milestone.")
-        
-        if not summary["archived_phases"] and not summary["archived_milestones"]:
-            click.echo("No archived strategic phases or milestones found.")
-
-
-    except ValueError as e:
-        click.echo(f"Error: {e}")
-        raise click.Abort()
 
 # ============================================================================
 # SEARCH COMMANDS
