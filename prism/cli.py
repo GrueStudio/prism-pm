@@ -1,5 +1,7 @@
-"""CLI command definitions using Click."""
+"CLI command definitions using Click."
 
+import os
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -10,7 +12,7 @@ from prism.models import ItemStatus, Phase, Milestone, Objective, Deliverable, A
 from prism.storage import ProjectNotFoundError, StorageError, StorageManager
 
 
-# ============================================================================
+# =============================================================================
 # HELPER FUNCTIONS
 # ============================================================================
 
@@ -42,7 +44,7 @@ def save_project(storage: StorageManager, core: PrismCore) -> None:
         raise click.Abort()
 
 
-# ============================================================================
+# =============================================================================
 # MAIN CLI GROUP
 # ============================================================================
 
@@ -55,7 +57,7 @@ def cli(ctx: click.Context) -> None:
     ctx.ensure_object(dict)
 
 
-# ============================================================================
+# =============================================================================
 # PROJECT MANAGEMENT COMMANDS
 # ============================================================================
 
@@ -97,7 +99,7 @@ def info(ctx: click.Context) -> None:
         click.echo(f"  Current Strategic Milestone: {project.current_strategic_milestone_slug}")
 
 
-# ============================================================================
+# =============================================================================
 # STRATEGIC PLANNING COMMANDS
 # ============================================================================
 
@@ -136,6 +138,7 @@ def strat_new(
             item_type_str = "milestone"
         
         save_project(storage, core)
+        click.echo(f"Added new strategic {item_type_str}: {new_item.slug}")
     except ValueError as e:
         click.echo(f"Error: {e}")
         raise click.Abort()
@@ -173,7 +176,6 @@ def strat_edit(
         
         save_project(storage, core)
         click.echo(f"Updated strategic {item_type_str}: {item.slug}")
-
     except ValueError as e:
         click.echo(f"Error: {e}")
         raise click.Abort()
@@ -244,49 +246,7 @@ def strat_archive(ctx: click.Context) -> None:
         raise click.Abort()
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# ============================================================================
+# =============================================================================
 # NAVIGATION COMMANDS
 # ============================================================================
 
@@ -336,7 +296,7 @@ def back(ctx: click.Context) -> None:
         raise click.Abort()
 
 
-# ============================================================================
+# =============================================================================
 # VIEWING COMMANDS
 # ============================================================================
 
@@ -481,7 +441,7 @@ def show(ctx: click.Context, target_path: Optional[str]) -> None:
         raise click.Abort()
 
 
-# ============================================================================
+# =============================================================================
 # CRUD COMMANDS
 # ============================================================================
 
@@ -664,7 +624,7 @@ def move(ctx: click.Context, to_path: str, from_path: Optional[str]) -> None:
         raise click.Abort()
 
 
-# ============================================================================
+# =============================================================================
 # STATUS MANAGEMENT COMMANDS
 # ============================================================================
 
@@ -705,12 +665,23 @@ def complete(ctx: click.Context, target_path: Optional[str]) -> None:
             click.echo("Error: No item specified")
             raise click.Abort()
 
-        item = core.complete_item(path)
-        save_project(storage, core)
+        resolved = core.navigator.resolve_path(path)
+        item = resolved.item
+        item_type = resolved.item_type
 
+        if item_type == "phase":
+            core.complete_strategic_phase(item.slug)
+            click.echo(f"Completed strategic phase: {item.name}")
+        elif item_type == "milestone":
+            core.complete_strategic_milestone(item.slug)
+            click.echo(f"Completed strategic milestone: {item.name}")
+        else: # objective, deliverable, action
+            core.complete_item(path)
+        
+        save_project(storage, core) # Ensure project is saved after completion
         click.echo(f"Completed: {item.name}")
-
     except ValueError as e:
+        print(f"DEBUG: Error in complete command: {e}") # Temporary debug print
         click.echo(f"Error: {e}")
         raise click.Abort()
 
@@ -852,7 +823,7 @@ def status(ctx: click.Context, target_path: Optional[str], current_objective_fla
 
 
 
-# ============================================================================
+# =============================================================================
 # SEARCH COMMANDS
 # ============================================================================
 
@@ -934,7 +905,7 @@ def find(ctx: click.Context, partial_path: str) -> None:
         click.echo(f"  {path}")
 
 
-# ============================================================================
+# =============================================================================
 # UTILITY COMMANDS
 # ============================================================================
 
@@ -966,7 +937,7 @@ def undo(ctx: click.Context) -> None:
     click.echo("This feature will be added in a future version.")
 
 
-# ============================================================================
+# =============================================================================
 # MAIN ENTRY POINT
 # ============================================================================
 

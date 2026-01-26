@@ -102,15 +102,12 @@ prism info
 ### 2. Define Strategic Goals
 ```bash
 # Add strategic phases
-prism project add-strategic-phase --name "Discovery" --description "Initial research and design"
-prism project add-strategic-phase --name "Development Alpha" --description "Core feature implementation"
+prsm strat new -p -n "Discovery" -d "Initial research and design"
+prsm strat new -p -n "Development Alpha" -d "Core feature implementation"
 
-# Add strategic milestones, optionally linking to phases
-prism project add-strategic-milestone --name "Architecture Approved" --description "Finalized system architecture" --link-to-phase "discovery"
-prism project add-strategic-milestone --name "Core API Complete" --description "All essential API endpoints are functional" --link-to-phase "development-alpha"
-
-# Set the current strategic alignment for the project
-prism project set-current-strategic --phase "discovery" --milestone "architecture-approved"
+# Add strategic milestones
+prsm strat new -m -n "Architecture Approved" -d "Finalized system architecture"
+prsm strat new -m -n "Core API Complete" -d "All essential API endpoints are functional"
 ```
 
 ### 3. Add Execution Structure
@@ -216,16 +213,11 @@ Project
 
 | Command | Description |
 |---------|-------------|
-| `prism project add-strategic-phase <name> [-d desc]` | Add a new strategic phase |
-| `prism project get-strategic-phase <slug>` | Get a strategic phase by slug |
-| `prism project update-strategic-phase <slug> [-n name] [-d desc]` | Update a strategic phase |
-| `prism project del-strategic-phase <slug>` | Delete a strategic phase |
-| `prism project add-strategic-milestone <name> [-d desc] [--link-to-phase phase_slug]` | Add a new strategic milestone |
-| `prism project get-strategic-milestone <slug>` | Get a strategic milestone by slug |
-| `prism project update-strategic-milestone <slug> [-n name] [-d desc]` | Update a strategic milestone |
-| `prism project del-strategic-milestone <slug>` | Delete a strategic milestone |
-| `prism project set-current-strategic [--phase phase_slug] [--milestone milestone_slug]` | Set current project strategic alignment |
-| `prism project show-strategy` | Show current project strategic phases and milestones |
+| `prsm strat new -p <name> [-d desc]` | Create a new strategic phase. Automatically completes and archives the current phase. |
+| `prsm strat new -m <name> [-d desc]` | Create a new strategic milestone. Automatically completes and archives the current milestone. |
+| `prsm strat edit -p <slug> [-n name] [-d desc]` | Edit an existing strategic phase. |
+| `prsm strat edit -m <slug> [-n name] [-d desc]` | Edit an existing strategic milestone. |
+| `prsm strat archive` | Show archived strategic phases and milestones with their execution hierarchies. |
 
 ### Navigation
 
@@ -250,7 +242,7 @@ Project
 | `prism tree [-p path]` | Show execution tree structure |
 | `prism tree --depth 2` | Limit execution tree depth |
 | `prism show [-p path]` | Show execution item details |
-| `prism strategic-archive` | Show archived strategic phases and milestones with their execution hierarchies |
+| `prsm strat archive` | Show archived strategic phases and milestones with their execution hierarchies |
 
 ### CRUD Operations (Execution Hierarchy)
 
@@ -367,7 +359,6 @@ prism list --status blocked --type action
 prism nav >>  # Jump to next incomplete item
 
 # Show project's strategic overview
-prism project show-strategy
 ```
 
 ### Example 3: Status Workflow
@@ -391,7 +382,7 @@ prism complete .
 prism status
 
 # View archived strategic data
-prism strategic-archive
+prsm strat archive
 ```
 
 ## 🏗️ Project Structure
