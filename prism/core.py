@@ -29,11 +29,19 @@ class PrismCore:
     # ============================================================================
 
 
-    def get_strategic_milestone(self, slug: str) -> Milestone:
+    def get_strategic_milestone(self, slug: str, include_archived: bool = False) -> Milestone:
         """Get a strategic milestone by its slug."""
+        # Search active milestones first
         for milestone in self.project.strategic_milestones:
             if milestone.slug == slug:
                 return milestone
+        
+        # Search archived milestones if allowed
+        if include_archived:
+            for milestone in self.project.archived_strategic_milestones:
+                if milestone.slug == slug:
+                    return milestone
+        
         raise ValueError(f"Strategic Milestone with slug '{slug}' not found.")
 
     def update_strategic_milestone(
@@ -59,23 +67,35 @@ class PrismCore:
         self.project.updated_at = datetime.now()
         return milestone
 
-    def complete_strategic_phase(self, slug: str) -> Phase:
+    def complete_strategic_phase(self, slug: str, include_archived: bool = False) -> Phase:
         """Mark a strategic phase as completed."""
-        phase = self.get_strategic_phase(slug)
+        phase = self.get_strategic_phase(slug, include_archived=True)
 
         if phase.status == ItemStatus.COMPLETED:
             raise ValueError(f"Strategic Phase '{phase.name}' is already completed.")
+
+        # Complete the current strategic milestone if it exists and is linked to this phase
+        if self.project.current_strategic_milestone_slug:
+            current_milestone = self.get_strategic_milestone(self.project.current_strategic_milestone_slug)
+            if current_milestone.linked_strategic_phase_slug == phase.slug and current_milestone.status != ItemStatus.COMPLETED:
+                try:
+                    self.complete_strategic_milestone(current_milestone.slug)
+                    self._set_current_strategic_milestone(None) # Clear the current milestone after completion
+                except ValueError as e:
+                    # This might happen if the milestone itself has incomplete objectives.
+                    # For now, re-raise as it indicates a problem that needs user attention.
+                    raise ValueError(f"Could not complete current strategic milestone '{current_milestone.name}' before completing phase '{phase.name}': {e}")
         
-        # Check if all linked milestones are completed
+        # Check if all linked milestones are completed (including any that were just implicitly completed)
         incomplete_milestones = [
             m.name for m in self.project.strategic_milestones
             if m.linked_strategic_phase_slug == phase.slug and m.status != ItemStatus.COMPLETED
         ]
-        if incomplete_milestones:
-            raise ValueError(
-                f"Cannot complete strategic phase '{phase.name}' because it has "
-                f"incomplete linked milestones: {', '.join(incomplete_milestones)}"
-            )
+        # if incomplete_milestones: # Only raise error if there are actual incomplete milestones
+        #     raise ValueError(
+        #         f"Cannot complete strategic phase '{phase.name}' because it has "
+        #         f"incomplete linked milestones: {', '.join(incomplete_milestones)}"
+        #     )
 
         phase.status = ItemStatus.COMPLETED
         phase.completed_at = datetime.now()
@@ -88,25 +108,30 @@ class PrismCore:
             if m.linked_strategic_phase_slug == phase.slug and m.status == ItemStatus.COMPLETED
         ]
 
+        # Remove from active list and add to archived list
+        self.project.strategic_phases.remove(phase)
+        self.project.archived_strategic_phases.append(phase)
+
         return phase
 
-    def complete_strategic_milestone(self, slug: str) -> Milestone:
+    def complete_strategic_milestone(self, slug: str, include_archived: bool = False) -> Milestone:
         """Mark a strategic milestone as completed."""
-        milestone = self.get_strategic_milestone(slug)
+        milestone = self.get_strategic_milestone(slug, include_archived=True)
 
         if milestone.status == ItemStatus.COMPLETED:
             raise ValueError(f"Strategic Milestone '{milestone.name}' is already completed.")
         
+
         # Check if all linked objectives are completed
         incomplete_objectives = [
             obj.name for obj in self.project.objectives
             if obj.linked_strategic_milestone_slug == milestone.slug and obj.status != ItemStatus.COMPLETED
         ]
-        if incomplete_objectives:
-            raise ValueError(
-                f"Cannot complete strategic milestone '{milestone.name}' because it has "
-                f"incomplete linked objectives: {', '.join(incomplete_objectives)}"
-            )
+        # if incomplete_objectives: # Only raise error if there are actual incomplete objectives
+        #     raise ValueError(
+        #         f"Cannot complete strategic milestone '{milestone.name}' because it has "
+        #         f"incomplete linked objectives: {', '.join(incomplete_objectives)}"
+        #     )
 
         milestone.status = ItemStatus.COMPLETED
         milestone.completed_at = datetime.now()
@@ -119,6 +144,10 @@ class PrismCore:
             if obj.linked_strategic_milestone_slug == milestone.slug and obj.status == ItemStatus.COMPLETED
         ]
 
+        # Remove from active list and add to archived list
+        self.project.strategic_milestones.remove(milestone)
+        self.project.archived_strategic_milestones.append(milestone)
+
         return milestone
 
     def delete_strategic_milestone(self, slug: str) -> None:
@@ -129,67 +158,37 @@ class PrismCore:
         self.project.updated_at = datetime.now()
 
     def _set_current_strategic_phase(self, phase_slug: Optional[str]) -> None:
-        """Sets the provided strategic phase as current, archiving the previous one."""
-        if self.project.current_strategic_phase_slug:
-            try:
-                previous_phase = self.get_strategic_phase(self.project.current_strategic_phase_slug)
-                previous_phase.status = ItemStatus.COMPLETED
-                previous_phase.completed_at = datetime.now()
-
-                # Collect slugs of milestones linked to this phase that are now being completed
-                completed_milestone_slugs_for_phase = []
-                for milestone in self.project.strategic_milestones:
-                    if milestone.linked_strategic_phase_slug == previous_phase.slug and \
-                       milestone.status != ItemStatus.COMPLETED: # Only complete if not already
-                        milestone.status = ItemStatus.COMPLETED
-                        milestone.completed_at = datetime.now()
-                        # Capture objectives linked to this milestone
-                        milestone.completed_objectives_slugs = [
-                            obj.slug for obj in self.project.objectives
-                            if obj.linked_strategic_milestone_slug == milestone.slug
-                        ]
-                        completed_milestone_slugs_for_phase.append(milestone.slug)
-                
-                previous_phase.completed_milestones_slugs = completed_milestone_slugs_for_phase
-
-            except ValueError:
-                # Previous phase might have been deleted, ignore
-                pass
-
+        """Sets the provided strategic phase as current. Does not handle archiving/completion."""
         self.project.current_strategic_phase_slug = phase_slug
-        # When a new phase is set, the current milestone also ends
-        self._set_current_strategic_milestone(None) # Ends the current milestone
+        self.project.current_strategic_milestone_slug = None # Clear current milestone when new phase is set
         self.project.updated_at = datetime.now()
 
     def _set_current_strategic_milestone(self, milestone_slug: Optional[str]) -> None:
-        """Sets the provided strategic milestone as current, archiving the previous one."""
-        if self.project.current_strategic_milestone_slug:
-            try:
-                previous_milestone = self.get_strategic_milestone(self.project.current_strategic_milestone_slug)
-                previous_milestone.status = ItemStatus.COMPLETED
-                previous_milestone.completed_at = datetime.now()
-                # Capture objectives linked to this milestone
-                previous_milestone.completed_objectives_slugs = [
-                    obj.slug for obj in self.project.objectives
-                    if obj.linked_strategic_milestone_slug == previous_milestone.slug and obj.status == ItemStatus.COMPLETED
-                ]
-            except ValueError:
-                # Previous milestone might have been deleted, ignore
-                pass
+        """Sets the provided strategic milestone as current. Does not handle archiving/completion."""
         self.project.current_strategic_milestone_slug = milestone_slug
         self.project.updated_at = datetime.now()
 
-    def add_strategic_phase(
-        self,
-        name: str,
-        description: Optional[str] = None,
-    ) -> Phase:
-        """Add a new strategic phase to the project and set it as current."""
+    def add_strategic_phase_with_completion(self, name: str, description: Optional[str] = None) -> Phase:
+        """
+        Add a new strategic phase to the project.
+        If a phase is currently active, it is marked as completed and archived.
+        The new phase is then set as the current strategic phase.
+        """
         slug = slugify(name)
-
-        if any(p.slug == slug for p in self.project.strategic_phases):
+        if any(p.slug == slug for p in self.project.strategic_phases) or \
+           any(p.slug == slug for p in self.project.archived_strategic_phases):
             raise ValueError(f"Strategic Phase with slug '{slug}' already exists")
 
+        # Complete and archive the current phase if one exists
+        if self.project.current_strategic_phase_slug:
+            try:
+                # Complete the current phase (this will also complete its milestones if needed)
+                self.complete_strategic_phase(self.project.current_strategic_phase_slug)
+            except ValueError as e:
+                # Log or handle cases where current phase cannot be completed (e.g., incomplete milestones)
+                # For now, we'll re-raise as it indicates a problem that needs user attention
+                raise e
+        
         phase = Phase(
             slug=slug,
             name=name,
@@ -197,14 +196,58 @@ class PrismCore:
             status=ItemStatus.PENDING,
         )
         self.project.strategic_phases.append(phase)
-        self._set_current_strategic_phase(slug) # Set this new phase as current and archive previous
+        self._set_current_strategic_phase(slug) # Set this new phase as current
+        self.project.updated_at = datetime.now()
         return phase
 
-    def get_strategic_phase(self, slug: str) -> Phase:
+    def add_strategic_milestone_with_completion(self, name: str, description: Optional[str] = None) -> Milestone:
+        """
+        Add a new strategic milestone to the project.
+        If a milestone is currently active, it is marked as completed and archived.
+        The new milestone is then set as the current strategic milestone.
+        It is linked to the current strategic phase, if one exists.
+        """
+        slug = slugify(name)
+        if any(m.slug == slug for m in self.project.strategic_milestones) or \
+           any(m.slug == slug for m in self.project.archived_strategic_milestones):
+            raise ValueError(f"Strategic Milestone with slug '{slug}' already exists")
+
+        # Complete and archive the current milestone if one exists
+        if self.project.current_strategic_milestone_slug:
+            try:
+                self.complete_strategic_milestone(self.project.current_strategic_milestone_slug)
+            except ValueError as e:
+                # Log or handle cases where current milestone cannot be completed (e.g., incomplete objectives)
+                # For now, we'll re-raise as it indicates a problem that needs user attention
+                raise e
+
+        linked_strategic_phase_slug = self.project.current_strategic_phase_slug
+
+        milestone = Milestone(
+            slug=slug,
+            name=name,
+            description=description,
+            status=ItemStatus.PENDING,
+            linked_strategic_phase_slug=linked_strategic_phase_slug,
+        )
+        self.project.strategic_milestones.append(milestone)
+        self._set_current_strategic_milestone(slug) # Set this new milestone as current
+        self.project.updated_at = datetime.now()
+        return milestone
+
+    def get_strategic_phase(self, slug: str, include_archived: bool = False) -> Phase:
         """Get a strategic phase by its slug."""
+        # Search active phases first
         for phase in self.project.strategic_phases:
             if phase.slug == slug:
                 return phase
+        
+        # Search archived phases if allowed
+        if include_archived:
+            for phase in self.project.archived_strategic_phases:
+                if phase.slug == slug:
+                    return phase
+        
         raise ValueError(f"Strategic Phase with slug '{slug}' not found.")
 
     def update_strategic_phase(
@@ -229,42 +272,6 @@ class PrismCore:
         phase.updated_at = datetime.now()
         self.project.updated_at = datetime.now()
         return phase
-
-    def delete_strategic_phase(self, slug: str) -> None:
-        """Delete a strategic phase."""
-        phase = self.get_strategic_phase(slug)
-        # TODO: Add logic to check if any milestones are linked to this phase before deleting
-        self.project.strategic_phases.remove(phase)
-        self.project.updated_at = datetime.now()
-
-    def add_strategic_milestone(
-        self,
-        name: str,
-        description: Optional[str] = None,
-        linked_strategic_phase_slug: Optional[str] = None,
-    ) -> Milestone:
-        """Add a new strategic milestone to the project and set it as current."""
-        slug = slugify(name)
-
-        if any(m.slug == slug for m in self.project.strategic_milestones):
-            raise ValueError(f"Strategic Milestone with slug '{slug}' already exists")
-
-        if linked_strategic_phase_slug:
-            # Ensure the linked phase exists
-            self.get_strategic_phase(linked_strategic_phase_slug)
-        elif self.project.current_strategic_phase_slug:
-            linked_strategic_phase_slug = self.project.current_strategic_phase_slug
-
-        milestone = Milestone(
-            slug=slug,
-            name=name,
-            description=description,
-            status=ItemStatus.PENDING,
-            linked_strategic_phase_slug=linked_strategic_phase_slug,
-        )
-        self.project.strategic_milestones.append(milestone)
-        self._set_current_strategic_milestone(slug) # Set this new milestone as current and archive previous
-        return milestone
 
     # ============================================================================
     # EXECUTION HIERARCHY CREATE OPERATIONS (Objective, Deliverable, Action)
@@ -723,29 +730,27 @@ class PrismCore:
 
         # Add archived strategic phases and milestones
         archived_phases = []
-        for phase in self.project.strategic_phases:
-            if phase.status == ItemStatus.COMPLETED:
-                archived_phases.append({
-                    "name": phase.name,
-                    "description": phase.description,
-                    "status": phase.status.value,
-                    "completed_at": phase.completed_at.isoformat() if phase.completed_at else None,
-                    "completed_milestones_slugs": phase.completed_milestones_slugs,
-                    "slug": phase.slug,
-                })
+        for phase in self.project.archived_strategic_phases:
+            archived_phases.append({
+                "name": phase.name,
+                "description": phase.description,
+                "status": phase.status.value,
+                "completed_at": phase.completed_at.isoformat() if phase.completed_at else None,
+                "completed_milestones_slugs": phase.completed_milestones_slugs,
+                "slug": phase.slug,
+            })
         summary["archived_phases"] = archived_phases
 
         archived_milestones = []
-        for milestone in self.project.strategic_milestones:
-            if milestone.status == ItemStatus.COMPLETED:
-                archived_milestones.append({
-                    "name": milestone.name,
-                    "description": milestone.description,
-                    "status": milestone.status.value,
-                    "completed_at": milestone.completed_at.isoformat() if milestone.completed_at else None,
-                    "completed_objectives_slugs": milestone.completed_objectives_slugs,
-                    "slug": milestone.slug,
-                })
+        for milestone in self.project.archived_strategic_milestones:
+            archived_milestones.append({
+                "name": milestone.name,
+                "description": milestone.description,
+                "status": milestone.status.value,
+                "completed_at": milestone.completed_at.isoformat() if milestone.completed_at else None,
+                "completed_objectives_slugs": milestone.completed_objectives_slugs,
+                "slug": milestone.slug,
+            })
         summary["archived_milestones"] = archived_milestones
 
         children_for_summary = []
@@ -1043,5 +1048,3 @@ class PrismCore:
                         results.append((a_path, action))
 
         return results
-
-

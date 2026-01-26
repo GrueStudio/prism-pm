@@ -114,7 +114,9 @@ class PrismProject(BaseModel):
     name: str
     description: Optional[str] = None
     strategic_phases: List[Phase] = Field(default_factory=list)
+    archived_strategic_phases: List[Phase] = Field(default_factory=list)
     strategic_milestones: List[Milestone] = Field(default_factory=list)
+    archived_strategic_milestones: List[Milestone] = Field(default_factory=list)
     objectives: List[Objective] = Field(default_factory=list)
     project_status: ItemStatus = ItemStatus.PENDING
     current_strategic_phase_slug: Optional[str] = None
